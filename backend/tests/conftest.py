@@ -26,6 +26,19 @@ def _clear_settings_cache() -> Iterator[None]:
 
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
+    get_settings.cache_clear()
+    import app.modules.compras.models  # noqa: F401
+    import app.modules.inventario.models  # noqa: F401
+    import app.modules.maestros.models  # noqa: F401
+    import app.modules.tesoreria.models  # noqa: F401
+    import app.modules.ventas.models  # noqa: F401
+    import app.modules.ventas.operaciones_models  # noqa: F401
+
+    from app.core.db import Base, engine
+
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client
+    Base.metadata.drop_all(bind=engine)

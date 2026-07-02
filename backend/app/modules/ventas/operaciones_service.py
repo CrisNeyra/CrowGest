@@ -1,0 +1,234 @@
+"""Servicio de presupuestos, pedidos y remitos CRUD."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.auth import CurrentUser
+from app.core.exceptions import bad_request, conflict, not_found
+from app.modules.inventario.service import InventarioService
+from app.modules.ventas.models import Remito
+from app.modules.ventas.operaciones_models import Pedido, Presupuesto
+from app.modules.ventas.operaciones_schemas import (
+    DocumentoLineaSchema,
+    PedidoCreateSchema,
+    PedidoReadSchema,
+    PresupuestoCreateSchema,
+    PresupuestoReadSchema,
+    RemitoCreateSchema,
+    RemitoReadSchema,
+)
+from app.modules.ventas.repository import VentasRepository
+
+
+class VentasOperacionesService:
+    def __init__(self, db: Session) -> None:
+        self._db = db
+        self._repo = VentasRepository(db)
+        self._inventario = InventarioService(db)
+
+    def _next_numero(self, model: type, prefix: str) -> str:
+        count = self._db.scalar(select(func.count()).select_from(model)) or 0
+        return f"{prefix}-{int(count) + 1:06d}"
+
+    def _sum_items(self, items: list[DocumentoLineaSchema]) -> Decimal:
+        return sum((Decimal(str(i.subtotal)) for i in items), Decimal("0"))
+
+    def _items_to_json(self, items: list[DocumentoLineaSchema]) -> list[dict[str, object]]:
+        return [i.model_dump(mode="json") for i in items]
+
+    def _remito_to_read(self, remito: Remito) -> RemitoReadSchema:
+        return RemitoReadSchema(
+            id=str(remito.id),
+            numero=remito.numero,
+            pedido_id=remito.pedido_id,
+            pedido_numero=remito.pedido_numero,
+            cliente_id=remito.cliente_id,
+            total=remito.total,
+            items=remito.items,
+            observaciones=remito.observaciones,
+            estado=remito.estado,
+            stock_revertido=remito.stock_revertido,
+            created_at=remito.created_at,
+        )
+
+    def list_presupuestos(self) -> list[PresupuestoReadSchema]:
+        rows = self._db.scalars(select(Presupuesto).order_by(Presupuesto.created_at.desc())).all()
+        return [PresupuestoReadSchema.model_validate(r) for r in rows]
+
+    def create_presupuesto(self, data: PresupuestoCreateSchema) -> PresupuestoReadSchema:
+        presupuesto = Presupuesto(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(Presupuesto, "PRE"),
+            cliente_id=data.cliente_id,
+            cliente_nombre=data.cliente_nombre,
+            estado="vigente",
+            total=self._sum_items(data.items),
+            items=self._items_to_json(data.items),
+            observaciones=data.observaciones,
+            metadata_=data.metadata,
+        )
+        self._db.add(presupuesto)
+        self._db.commit()
+        self._db.refresh(presupuesto)
+        return PresupuestoReadSchema.model_validate(presupuesto)
+
+    def anular_presupuesto(self, presupuesto_id: str) -> PresupuestoReadSchema:
+        presupuesto = self._db.get(Presupuesto, presupuesto_id)
+        if presupuesto is None:
+            raise not_found("Presupuesto no encontrado", "BUDGET_NOT_FOUND")
+        if presupuesto.estado != "vigente":
+            raise conflict("Solo presupuestos vigentes pueden anularse", "BUDGET_NOT_ACTIVE")
+        presupuesto.estado = "anulado"
+        self._db.commit()
+        self._db.refresh(presupuesto)
+        return PresupuestoReadSchema.model_validate(presupuesto)
+
+    def convertir_presupuesto_a_pedido(
+        self, presupuesto_id: str, user: CurrentUser
+    ) -> PedidoReadSchema:
+        presupuesto = self._db.get(Presupuesto, presupuesto_id)
+        if presupuesto is None:
+            raise not_found("Presupuesto no encontrado", "BUDGET_NOT_FOUND")
+        if presupuesto.estado != "vigente":
+            raise conflict("El presupuesto no está disponible para convertir", "BUDGET_NOT_ACTIVE")
+
+        pedido = Pedido(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(Pedido, "PED"),
+            cliente_id=presupuesto.cliente_id,
+            cliente_nombre=presupuesto.cliente_nombre,
+            presupuesto_id=presupuesto.id,
+            presupuesto_numero=presupuesto.numero,
+            estado="pending",
+            total=presupuesto.total,
+            items=presupuesto.items,
+            observaciones=presupuesto.observaciones,
+            metadata_=presupuesto.metadata_,
+        )
+        presupuesto.estado = "convertido"
+        presupuesto.pedido_id = pedido.id
+        self._db.add(pedido)
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="presupuesto.convertido",
+            entity_type="presupuesto",
+            entity_id=presupuesto_id,
+            payload={"pedido_id": pedido.id},
+        )
+        self._db.commit()
+        self._db.refresh(pedido)
+        return PedidoReadSchema.model_validate(pedido)
+
+    def list_pedidos(self) -> list[PedidoReadSchema]:
+        rows = self._db.scalars(select(Pedido).order_by(Pedido.created_at.desc())).all()
+        return [PedidoReadSchema.model_validate(r) for r in rows]
+
+    def create_pedido(self, data: PedidoCreateSchema) -> PedidoReadSchema:
+        pedido = Pedido(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(Pedido, "PED"),
+            cliente_id=data.cliente_id,
+            cliente_nombre=data.cliente_nombre,
+            presupuesto_id=data.presupuesto_id,
+            presupuesto_numero=data.presupuesto_numero,
+            estado="pending",
+            total=self._sum_items(data.items),
+            items=self._items_to_json(data.items),
+            observaciones=data.observaciones,
+            metadata_=data.metadata,
+        )
+        self._db.add(pedido)
+        self._db.commit()
+        self._db.refresh(pedido)
+        return PedidoReadSchema.model_validate(pedido)
+
+    def autorizar_pedido(self, pedido_id: str, user: CurrentUser) -> PedidoReadSchema:
+        pedido = self._db.get(Pedido, pedido_id)
+        if pedido is None:
+            raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
+        if pedido.estado != "pending":
+            raise conflict("Solo pedidos pendientes pueden autorizarse", "ORDER_NOT_PENDING")
+        if "orders:authorize" not in user.permissions:
+            raise bad_request("Sin permiso orders:authorize", "FORBIDDEN")
+        pedido.estado = "authorized"
+        pedido.fecha_autorizacion = datetime.now(UTC)
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="authorize",
+            entity_type="pedido",
+            entity_id=pedido_id,
+        )
+        self._db.commit()
+        self._db.refresh(pedido)
+        return PedidoReadSchema.model_validate(pedido)
+
+    def cancelar_pedido(self, pedido_id: str, user: CurrentUser) -> PedidoReadSchema:
+        pedido = self._db.get(Pedido, pedido_id)
+        if pedido is None:
+            raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
+        if pedido.estado != "pending":
+            raise conflict("Solo pedidos pendientes pueden cancelarse", "ORDER_NOT_PENDING")
+        pedido.estado = "cancelled"
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="orders.cancel",
+            entity_type="pedido",
+            entity_id=pedido_id,
+        )
+        self._db.commit()
+        self._db.refresh(pedido)
+        return PedidoReadSchema.model_validate(pedido)
+
+    def list_remitos(self) -> list[RemitoReadSchema]:
+        rows = self._db.scalars(select(Remito).order_by(Remito.created_at.desc())).all()
+        return [self._remito_to_read(r) for r in rows]
+
+    def create_remito(self, data: RemitoCreateSchema, user: CurrentUser) -> RemitoReadSchema:
+        pedido = self._db.get(Pedido, data.pedido_id)
+        if pedido is None:
+            raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
+        if pedido.estado not in ("authorized", "invoiced"):
+            raise conflict("El pedido debe estar autorizado", "ORDER_NOT_AUTHORIZED")
+        if pedido.remito_id:
+            raise conflict("Este pedido ya tiene un remito emitido", "REMITO_EXISTS")
+
+        remito = Remito(
+            id=uuid.uuid4(),
+            numero=self._next_numero(Remito, "REM"),
+            pedido_id=data.pedido_id,
+            pedido_numero=data.pedido_numero,
+            cliente_id=data.cliente_id,
+            total=data.total,
+            items=self._items_to_json(data.items),
+            observaciones=data.observaciones,
+        )
+        self._db.add(remito)
+
+        self._inventario.apply_items_stock_delta(
+            items=remito.items,
+            signo=-1,
+            tipo="remito_venta",
+            user_id=user.uid,
+            referencia_tipo="remito",
+            referencia_id=str(remito.id),
+            motivo=f"Remito {remito.numero}",
+            commit=False,
+        )
+
+        pedido.remito_id = str(remito.id)
+
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="create",
+            entity_type="remito",
+            entity_id=str(remito.id),
+        )
+        self._db.commit()
+        self._db.refresh(remito)
+        return self._remito_to_read(remito)

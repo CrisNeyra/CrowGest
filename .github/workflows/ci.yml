@@ -34,3 +34,37 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm run test:rules
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias backend
+        working-directory: backend
+        run: uv sync --all-extras
+      - name: Ruff
+        working-directory: backend
+        run: uv run ruff check .
+      - name: mypy
+        working-directory: backend
+        run: uv run mypy app
+      - name: pytest
+        working-directory: backend
+        run: uv run pytest -q --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov-fail-under=80
+        env:
+          ENVIRONMENT: test
+          DATABASE_URL: sqlite+pysqlite:///:memory:
+          AUTH_DISABLED: "true"
+
+  repo-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar archivos vacios
+        run: bash scripts/check-empty-sources.sh

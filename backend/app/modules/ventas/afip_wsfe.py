@@ -20,8 +20,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.core.exceptions import bad_request
+from datetime import UTC as _UTC
+
+from app.core.exceptions import AppError, bad_request, service_unavailable
+from app.core.resilience import with_retries
 from app.core.settings import Settings
+from app.modules.ventas.wsaa_token_cache import get_wsaa_cache
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,17 +124,36 @@ class WsaaClient:
         return base64.b64encode(der).decode("ascii")
 
     def login(self) -> tuple[str, str]:
-        """Devuelve (token, sign) usando zeep contra WSAA."""
+        """Devuelve (token, sign) usando zeep contra WSAA con caché y reintentos."""
+        cache = get_wsaa_cache()
+        cached = cache.get()
+        if cached is not None:
+            return cached.token, cached.sign
+
         try:
             from zeep import Client
         except ImportError as exc:  # pragma: no cover
             raise bad_request("Falta 'zeep' para invocar WSAA", "AFIP_DEP_FALTANTE") from exc
 
-        tra = self._build_tra()
-        cms = self._sign_tra(tra)
-        client = Client(self._settings.afip_wsaa_url)
-        response = client.service.loginCms(cms)
-        return _extraer_token_sign(response)
+        def _do_login() -> tuple[str, str]:
+            tra = self._build_tra()
+            cms = self._sign_tra(tra)
+            client = Client(self._settings.afip_wsaa_url, transport=_zeep_transport())
+            response = client.service.loginCms(cms)
+            return _extraer_token_sign(response)
+
+        try:
+            token, sign = with_retries(_do_login)
+        except AppError:
+            raise
+        except Exception as exc:
+            raise service_unavailable(
+                "WSAA no disponible. ARCA puede estar en mantenimiento.",
+                "AFIP_WSAA_UNAVAILABLE",
+            ) from exc
+
+        cache.set(token, sign, expires_at=datetime.now(_UTC) + timedelta(hours=11))
+        return token, sign
 
 
 def _extraer_token_sign(login_response: str) -> tuple[str, str]:
@@ -173,9 +196,6 @@ class WsfeClient:
         cbte_tipo = codigo_comprobante_afip(tipo_comprobante, letra)
         cuit = int(self._settings.afip_cuit)
         hoy = datetime.now(UTC).strftime("%Y%m%d")
-
-        client = Client(self._settings.afip_wsfe_url)
-        auth = {"Token": token, "Sign": sign, "Cuit": cuit}
         total_q, neto, iva = desglosar_iva_21(total)
 
         detalle = {
@@ -197,9 +217,32 @@ class WsfeClient:
         }
         cabecera = {"CantReg": 1, "PtoVta": punto_venta, "CbteTipo": cbte_tipo}
         request = {"FeCabReq": cabecera, "FeDetReq": {"FECAEDetRequest": [detalle]}}
+        auth = {"Token": token, "Sign": sign, "Cuit": cuit}
 
-        response = client.service.FECAESolicitar(Auth=auth, FeCAEReq=request)
+        def _do_solicitar():
+            client = Client(self._settings.afip_wsfe_url, transport=_zeep_transport())
+            return client.service.FECAESolicitar(Auth=auth, FeCAEReq=request)
+
+        try:
+            response = with_retries(_do_solicitar)
+        except AppError:
+            raise
+        except Exception as exc:
+            raise service_unavailable(
+                "WSFE no disponible. Reintentá la emisión en unos minutos.",
+                "AFIP_WSFE_UNAVAILABLE",
+            ) from exc
+
         return _parse_wsfe_response(response, numero_fiscal)
+
+
+def _zeep_transport():
+    """Transport zeep con timeout para evitar bloqueos indefinidos."""
+    try:
+        from zeep.transports import Transport
+    except ImportError as exc:  # pragma: no cover
+        raise bad_request("Falta 'zeep' para invocar servicios AFIP", "AFIP_DEP_FALTANTE") from exc
+    return Transport(timeout=30, operation_timeout=60)
 
 
 def _parse_wsfe_response(response, numero_fiscal: int) -> WsfeCaeResult:

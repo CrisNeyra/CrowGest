@@ -30,7 +30,22 @@ export const COLLECTIONS = [
 /** Colecciones que pueden crecer mucho: se cargan bajo demanda en su página. */
 export const ON_DEMAND_COLLECTIONS = ['movimientos', 'audit_log'];
 
+/** Colecciones gestionadas por API (no Firestore onSnapshot). */
+export const API_MANAGED_COLLECTIONS = [
+  'clientes',
+  'productos',
+  'proveedores',
+  'presupuestos',
+  'pedidos',
+  'remitos',
+  'movimientos',
+];
+
 /** Colecciones que se sincronizan en tiempo real al iniciar sesión. */
+export function getRealtimeCollections() {
+  return REALTIME_COLLECTIONS.filter((name) => !API_MANAGED_COLLECTIONS.includes(name));
+}
+
 export const REALTIME_COLLECTIONS = COLLECTIONS.filter(
   (name) => !ON_DEMAND_COLLECTIONS.includes(name)
 );

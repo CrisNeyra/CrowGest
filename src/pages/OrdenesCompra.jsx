@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import PurchaseItemsModal from '../components/compras/PurchaseItemsModal';
 import RecepcionModal from '../components/compras/RecepcionModal';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 
@@ -40,6 +41,7 @@ export default function OrdenesCompra() {
     registrarRecepcionCompra,
   } = useData();
   const { can } = usePermissions();
+  const confirm = useConfirm();
 
   const [tab, setTab] = useState('ordenes');
   const [searchTerm, setSearchTerm] = useState('');
@@ -81,7 +83,7 @@ export default function OrdenesCompra() {
   };
 
   const handleAutorizar = async (id) => {
-    if (!confirm('¿Autorizar esta orden de compra?')) return;
+    if (!(await confirm({ message: '¿Autorizar esta orden de compra?' }))) return;
     try {
       await autorizarOrdenCompra(id);
       toast.success('Orden autorizada');
@@ -92,7 +94,7 @@ export default function OrdenesCompra() {
   };
 
   const handleCancelar = async (id) => {
-    if (!confirm('¿Cancelar esta orden?')) return;
+    if (!(await confirm({ message: '¿Cancelar esta orden?', danger: true }))) return;
     try {
       await cancelarOrdenCompra(id);
       toast.success('Orden cancelada');

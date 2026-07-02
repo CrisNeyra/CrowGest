@@ -8,7 +8,12 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.core.db import Base
-import app.modules.ventas.models  # noqa: F401 — registra metadata
+import app.modules.compras.models  # noqa: F401
+import app.modules.inventario.models  # noqa: F401
+import app.modules.maestros.models  # noqa: F401
+import app.modules.tesoreria.models  # noqa: F401
+import app.modules.ventas.models  # noqa: F401
+import app.modules.ventas.operaciones_models  # noqa: F401
 from app.core.settings import get_settings
 
 config = context.config

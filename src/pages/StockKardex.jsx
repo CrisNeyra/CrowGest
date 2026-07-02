@@ -17,6 +17,8 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
+import { isApiDataSource } from '../config/dataSource';
+import { mapApiMovimientosToKardex } from '../api/inventarioApi';
 import {
   buildKardexMovimientos,
   formatCurrency,
@@ -58,10 +60,12 @@ export default function StockKardex() {
 
   const stats = useMemo(() => getStockStats(productos), [productos]);
 
-  const movimientosKardex = useMemo(
-    () => buildKardexMovimientos({ productos, ventas, remitos, ordenesCompra, movimientos }),
-    [productos, ventas, remitos, ordenesCompra, movimientos]
-  );
+  const movimientosKardex = useMemo(() => {
+    if (isApiDataSource()) {
+      return mapApiMovimientosToKardex(movimientos, productos);
+    }
+    return buildKardexMovimientos({ productos, ventas, remitos, ordenesCompra, movimientos });
+  }, [productos, ventas, remitos, ordenesCompra, movimientos]);
 
   const kardexFiltrado = useMemo(
     () =>

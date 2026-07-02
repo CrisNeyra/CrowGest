@@ -1,0 +1,9 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('UI smoke', () => {
+  test('página de login carga', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: /bienvenido/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ingresar/i })).toBeVisible();
+  });
+});

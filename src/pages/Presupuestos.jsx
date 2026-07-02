@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import DocumentItemsModal from '../components/ventas/DocumentItemsModal';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 
 const estadoBadge = {
@@ -34,6 +35,7 @@ export default function Presupuestos() {
     anularPresupuesto,
     convertirPresupuestoAPedido,
   } = useData();
+  const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [showModal, setShowModal] = useState(false);
@@ -61,7 +63,7 @@ export default function Presupuestos() {
   };
 
   const handleConvertir = async (id) => {
-    if (!confirm('¿Convertir este presupuesto en pedido?')) return;
+    if (!(await confirm({ message: '¿Convertir este presupuesto en pedido?' }))) return;
     try {
       await convertirPresupuestoAPedido(id);
       toast.success('Pedido generado desde el presupuesto');
@@ -72,7 +74,7 @@ export default function Presupuestos() {
   };
 
   const handleAnular = async (id) => {
-    if (!confirm('¿Anular este presupuesto?')) return;
+    if (!(await confirm({ message: '¿Anular este presupuesto?', danger: true }))) return;
     try {
       await anularPresupuesto(id);
       toast.success('Presupuesto anulado');

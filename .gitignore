@@ -24,3 +24,7 @@ npm-debug.log*
 # Cache
 .cache/
 .vercel
+
+# Test artifacts
+test-results/
+playwright-report/

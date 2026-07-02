@@ -9,9 +9,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
-from app.modules.ventas.router import router as ventas_router
+from app.core.db import init_db_tables
 from app.core.logging import configure_logging, get_logger
 from app.core.settings import get_settings
+from app.modules.compras.router import router as compras_router
+from app.modules.ctacte.router import router as ctacte_router
+from app.modules.inventario.router import router as inventario_router
+from app.modules.maestros.router import router as maestros_router
+from app.modules.reportes.router import router as reportes_router
+from app.modules.tesoreria.router import router as tesoreria_router
+from app.modules.ventas.router import router as ventas_router
 
 
 @asynccontextmanager
@@ -27,6 +34,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
         settings.environment,
     )
+    if settings.environment == "test" and settings.database_url.startswith("sqlite"):
+        init_db_tables()
+        logger.info("Tablas SQLite inicializadas para entorno test")
     yield
     logger.info("Cerrando %s", settings.app_name)
 
@@ -55,7 +65,13 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health_router, prefix=settings.api_v1_prefix)
+    app.include_router(maestros_router, prefix=settings.api_v1_prefix)
+    app.include_router(inventario_router, prefix=settings.api_v1_prefix)
     app.include_router(ventas_router, prefix=settings.api_v1_prefix)
+    app.include_router(compras_router, prefix=settings.api_v1_prefix)
+    app.include_router(tesoreria_router, prefix=settings.api_v1_prefix)
+    app.include_router(ctacte_router, prefix=settings.api_v1_prefix)
+    app.include_router(reportes_router, prefix=settings.api_v1_prefix)
 
     return app
 

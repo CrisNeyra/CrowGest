@@ -4,17 +4,20 @@ import { Search, Edit, Trash2, Mail, Phone, MapPin, X, DollarSign } from 'lucide
 import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 
 export default function Proveedores() {
   const {
     proveedores,
     comprobantesProveedor,
+    loading,
     addProveedor,
     updateProveedor,
     deleteProveedor,
     addPago,
   } = useData();
+  const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [showPagoModal, setShowPagoModal] = useState(false);
@@ -65,14 +68,18 @@ export default function Proveedores() {
   };
 
   const handleDelete = async (id) => {
-    if (confirm('¿Estás seguro de eliminar este proveedor?')) {
-      try {
-        await deleteProveedor(id);
-        toast.success('Proveedor eliminado');
-      } catch (error) {
-        console.error(error);
-        toast.error('Hubo un error al eliminar el proveedor');
-      }
+    const ok = await confirm({
+      message: '¿Estás seguro de eliminar este proveedor?',
+      danger: true,
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
+    try {
+      await deleteProveedor(id);
+      toast.success('Proveedor eliminado');
+    } catch (error) {
+      console.error(error);
+      toast.error('Hubo un error al eliminar el proveedor');
     }
   };
 
@@ -139,7 +146,12 @@ export default function Proveedores() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredProveedores.map((proveedor, index) => (
+          {loading &&
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={`sk-${i}`} className="card animate-pulse h-48 bg-cg-panel dark:bg-slate-800/50" />
+            ))}
+          {!loading &&
+            filteredProveedores.map((proveedor, index) => (
             (() => {
               const pendientesProveedor = comprobantesProveedor.filter(
                 (c) => c.proveedorId === proveedor.id && (c.saldoPendiente || 0) > 0
@@ -232,7 +244,7 @@ export default function Proveedores() {
           ))}
         </div>
 
-        {filteredProveedores.length === 0 && (
+        {!loading && filteredProveedores.length === 0 && (
           <div className="text-center py-12">
             <p className="text-pastel-muted dark:text-slate-500">No se encontraron proveedores</p>
           </div>

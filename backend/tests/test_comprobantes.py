@@ -9,14 +9,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.core.db import Base, engine
+from app.modules.maestros.models import Product
 from app.modules.ventas.models import Comprobante, Remito
-
-
-@pytest.fixture(autouse=True)
-def _create_tables() -> None:
-    Base.metadata.create_all(bind=engine)
-    yield
-    Base.metadata.drop_all(bind=engine)
 
 
 def _item() -> dict[str, object]:
@@ -57,6 +51,15 @@ def test_crear_y_emitir_comprobante(client: TestClient) -> None:
 
 def test_desvincular_con_reversion(client: TestClient) -> None:
     with Session(engine) as db:
+        db.add(
+            Product(
+                id="prod-1",
+                nombre="Producto test",
+                precio=Decimal("100"),
+                costo=Decimal("50"),
+                stock=18,
+            )
+        )
         remito = Remito(
             numero="REM-000001",
             pedido_id="ped-1",
@@ -96,6 +99,11 @@ def test_desvincular_con_reversion(client: TestClient) -> None:
     result = desv.json()
     assert result["stock_revertido"] is True
     assert result["cta_cte_revertida"] is True
+
+    with Session(engine) as db:
+        product = db.get(Product, "prod-1")
+        assert product is not None
+        assert product.stock == 20
 
 
 def test_no_desvincular_comprobante_con_cae(client: TestClient) -> None:

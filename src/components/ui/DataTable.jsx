@@ -1,16 +1,30 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
+function TableSkeleton({ columns, rows = 5 }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, rowIndex) => (
+        <tr key={`sk-${rowIndex}`} className="animate-pulse">
+          {columns.map((col) => (
+            <td key={col.key} className="py-3">
+              <div className="mx-1 h-4 rounded bg-cg-border dark:bg-slate-700/60" />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 /**
  * Tabla densa estilo Cloud Gestion con encabezado celeste, filas zebra y paginación.
- *
- * columns: [{ key, header, render?(row, index), align?: 'left'|'center'|'right', className? }]
- * rows: array de datos (cada uno debe tener `id` o se usa el índice).
- * pageSizeOptions: opciones de "Mostrar N por página".
  */
 export default function DataTable({
   columns,
   rows,
+  loading = false,
+  skeletonRows = 6,
   rowKey = (row, i) => row.id ?? i,
   emptyMessage = 'No hay registros',
   initialPageSize = 20,
@@ -28,8 +42,8 @@ export default function DataTable({
     return rows.slice(start, start + pageSize);
   }, [rows, currentPage, pageSize]);
 
-  const from = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const to = Math.min(currentPage * pageSize, total);
+  const from = loading || total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const to = loading ? 0 : Math.min(currentPage * pageSize, total);
 
   const alignClass = (align) =>
     align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
@@ -48,21 +62,27 @@ export default function DataTable({
             </tr>
           </thead>
           <tbody>
-            {pageRows.map((row, index) => (
-              <tr key={rowKey(row, index)}>
-                {columns.map((col) => (
-                  <td key={col.key} className={`${alignClass(col.align)} ${col.className || ''}`}>
-                    {col.render ? col.render(row, index) : row[col.key]}
-                  </td>
+            {loading ? (
+              <TableSkeleton columns={columns} rows={skeletonRows} />
+            ) : (
+              <>
+                {pageRows.map((row, index) => (
+                  <tr key={rowKey(row, index)}>
+                    {columns.map((col) => (
+                      <td key={col.key} className={`${alignClass(col.align)} ${col.className || ''}`}>
+                        {col.render ? col.render(row, index) : row[col.key]}
+                      </td>
+                    ))}
+                  </tr>
                 ))}
-              </tr>
-            ))}
-            {total === 0 && (
-              <tr>
-                <td colSpan={columns.length} className="py-10 text-center text-cg-muted">
-                  {emptyMessage}
-                </td>
-              </tr>
+                {total === 0 && (
+                  <tr>
+                    <td colSpan={columns.length} className="py-10 text-center text-cg-muted">
+                      {emptyMessage}
+                    </td>
+                  </tr>
+                )}
+              </>
             )}
           </tbody>
         </table>
@@ -77,7 +97,8 @@ export default function DataTable({
               setPageSize(Number(e.target.value));
               setPage(1);
             }}
-            className="rounded-md border border-cg-panelBorder bg-white px-2 py-1 text-sm text-cg-ink focus:border-cg-primary focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="rounded-md border border-cg-panelBorder bg-cg-surface px-2 py-1 text-sm text-cg-ink focus:border-cg-primary focus:outline-none dark:border-cg-border dark:bg-cg-surface dark:text-cg-ink"
+            disabled={loading}
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -90,14 +111,14 @@ export default function DataTable({
 
         <div className="flex items-center gap-3">
           <span>
-            {from}-{to} de {total}
+            {loading ? 'Cargando…' : `${from}-${to} de ${total}`}
           </span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               className="cg-page-btn"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage <= 1}
+              disabled={loading || currentPage <= 1}
               aria-label="Página anterior"
             >
               <ChevronLeft size={14} />
@@ -107,7 +128,7 @@ export default function DataTable({
               type="button"
               className="cg-page-btn"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage >= totalPages}
+              disabled={loading || currentPage >= totalPages}
               aria-label="Página siguiente"
             >
               <ChevronRight size={14} />

@@ -8,6 +8,7 @@ import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import DocumentItemsModal from '../components/ventas/DocumentItemsModal';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 
@@ -38,6 +39,7 @@ export default function Pedidos() {
     cancelarPedido,
   } = useData();
   const { can } = usePermissions();
+  const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [showModal, setShowModal] = useState(false);
@@ -66,7 +68,7 @@ export default function Pedidos() {
   };
 
   const handleAutorizar = async (id) => {
-    if (!confirm('¿Autorizar este pedido?')) return;
+    if (!(await confirm({ message: '¿Autorizar este pedido?' }))) return;
     try {
       await autorizarPedido(id);
       toast.success('Pedido autorizado');
@@ -77,7 +79,7 @@ export default function Pedidos() {
   };
 
   const handleCancelar = async (id) => {
-    if (!confirm('¿Cancelar este pedido?')) return;
+    if (!(await confirm({ message: '¿Cancelar este pedido?', danger: true }))) return;
     try {
       await cancelarPedido(id);
       toast.success('Pedido cancelado');

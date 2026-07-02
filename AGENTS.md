@@ -96,7 +96,7 @@ Cada módulo backend usa el patrón: `models.py` (SQLAlchemy) → `schemas.py` (
 # Restricciones / guard-rails
 
 - No instales dependencias nuevas sin justificarlas en el PR.
-- No rompas el contrato actual de `DataContext` hasta que el frontend esté migrado a la API; durante la transición, ambos pueden coexistir.
+- No rompas el contrato actual de `DataContext` hasta que el frontend esté migrado a la API; durante la transición, ambos pueden coexistir. Usá `VITE_DATA_SOURCE=api|firestore` y `API_MANAGED_COLLECTIONS` en `src/context/data/collections.js` para migrar módulo a módulo.
 - No commitees claves, `.env`, ni datos reales de clientes. Siempre `.env.example`.
 - No uses `float` para dinero, ni `datetime.now()` ingenuo (usar `datetime.now(UTC)`).
 - No introduzcas N+1 queries: usá `selectinload`/`joinedload`.

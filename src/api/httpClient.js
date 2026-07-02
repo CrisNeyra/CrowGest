@@ -1,9 +1,14 @@
 import { auth } from '../firebase';
+import { isApiDataSource } from '../config/dataSource';
 
 const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
 
 export function isApiEnabled() {
   return Boolean(API_BASE);
+}
+
+export function isFullApiMode() {
+  return isApiEnabled() && isApiDataSource();
 }
 
 async function authHeaders() {
@@ -16,9 +21,28 @@ async function authHeaders() {
   return headers;
 }
 
+export class ApiError extends Error {
+  constructor(message, { code, status } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+function parseErrorResponse(data, status) {
+  const detail = data?.detail;
+  const message =
+    typeof detail === 'string'
+      ? detail
+      : detail?.detail || data?.message || `Error HTTP ${status}`;
+  const code = typeof detail === 'object' ? detail?.code : data?.code;
+  return new ApiError(message, { code, status });
+}
+
 export async function apiFetch(path, options = {}) {
   if (!API_BASE) {
-    throw new Error('VITE_API_URL no configurada');
+    throw new ApiError('VITE_API_URL no configurada', { code: 'API_NOT_CONFIGURED' });
   }
   const headers = await authHeaders();
   const response = await fetch(`${API_BASE}${path}`, {
@@ -27,15 +51,23 @@ export async function apiFetch(path, options = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = data?.detail;
-    const message =
-      typeof detail === 'string'
-        ? detail
-        : detail?.detail || data?.message || `Error HTTP ${response.status}`;
-    const error = new Error(message);
-    error.code = typeof detail === 'object' ? detail?.code : data?.code;
-    error.status = response.status;
-    throw error;
+    throw parseErrorResponse(data, response.status);
   }
   return data;
+}
+
+export async function apiGet(path) {
+  return apiFetch(path, { method: 'GET' });
+}
+
+export async function apiPost(path, body) {
+  return apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export async function apiPatch(path, body) {
+  return apiFetch(path, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export async function apiDelete(path) {
+  return apiFetch(path, { method: 'DELETE' });
 }

@@ -6,6 +6,7 @@ from collections.abc import Generator
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.core.settings import get_settings
 
@@ -21,6 +22,7 @@ def _build_engine() -> Engine:
             settings.database_url,
             echo=settings.database_echo,
             connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
             future=True,
         )
     return create_engine(
@@ -35,6 +37,19 @@ def _build_engine() -> Engine:
 
 engine: Engine = _build_engine()
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def init_db_tables() -> None:
+    """Crea tablas si no existen (tests / E2E con SQLite en memoria)."""
+
+    import app.modules.compras.models  # noqa: F401
+    import app.modules.inventario.models  # noqa: F401
+    import app.modules.maestros.models  # noqa: F401
+    import app.modules.tesoreria.models  # noqa: F401
+    import app.modules.ventas.models  # noqa: F401
+    import app.modules.ventas.operaciones_models  # noqa: F401
+
+    Base.metadata.create_all(bind=engine)
 
 
 def get_db() -> Generator[Session, None, None]:

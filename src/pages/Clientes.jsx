@@ -5,10 +5,12 @@ import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import DataTable from '../components/ui/DataTable';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 
 export default function Clientes() {
-  const { clientes, addCliente, updateCliente, deleteCliente } = useData();
+  const { clientes, loading, addCliente, updateCliente, deleteCliente } = useData();
+  const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingCliente, setEditingCliente] = useState(null);
@@ -55,14 +57,18 @@ export default function Clientes() {
   };
 
   const handleDelete = async (id) => {
-    if (confirm('¿Estás seguro de eliminar este cliente?')) {
-      try {
-        await deleteCliente(id);
-        toast.success('Cliente eliminado');
-      } catch (error) {
-        console.error(error);
-        toast.error('Hubo un error al eliminar el cliente');
-      }
+    const ok = await confirm({
+      message: '¿Estás seguro de eliminar este cliente?',
+      danger: true,
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
+    try {
+      await deleteCliente(id);
+      toast.success('Cliente eliminado');
+    } catch (error) {
+      console.error(error);
+      toast.error('Hubo un error al eliminar el cliente');
     }
   };
 
@@ -146,6 +152,7 @@ export default function Clientes() {
       <DataTable
         columns={columns}
         rows={filteredClientes}
+        loading={loading}
         emptyMessage="No se encontraron clientes"
       />
 

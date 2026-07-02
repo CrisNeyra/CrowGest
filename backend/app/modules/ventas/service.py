@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.exceptions import bad_request, conflict, not_found
+from app.modules.inventario.service import InventarioService
 from app.modules.ventas.afip_service import AfipEmissionRequest, AfipService
 from app.modules.ventas.models import Comprobante, EstadoFiscal, EstadoRemito, Remito
 from app.modules.ventas.repository import VentasRepository
@@ -253,6 +254,13 @@ class VentasService:
             cta_cte_revertida = monto_cta_cte > 0
 
         if puede_revertir_stock:
+            InventarioService(self._db).revertir_remito_stock(
+                items=remito.items,
+                remito_id=str(remito_id),
+                user_id=user.uid,
+                motivo=data.motivo,
+                commit=False,
+            )
             remito.stock_revertido = True
             remito.estado = EstadoRemito.STOCK_REVERTIDO.value
             stock_revertido = True

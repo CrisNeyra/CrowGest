@@ -8,10 +8,30 @@
   box-sizing: border-box;
 }
 
+:root {
+  --cg-panel: #eef1f5;
+  --cg-panel-border: #d6dde6;
+  --cg-surface: #ffffff;
+  --cg-ink: #0c2742;
+  --cg-muted: #5a6b7e;
+  --cg-zebra: #f4f8fc;
+  --cg-border: #d6dde6;
+}
+
+.dark {
+  --cg-panel: #1e293b;
+  --cg-panel-border: #334155;
+  --cg-surface: #0f172a;
+  --cg-ink: #e2e8f0;
+  --cg-muted: #94a3b8;
+  --cg-zebra: #1a2332;
+  --cg-border: #334155;
+}
+
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: #e8eef8;
-  color: #0c2742;
+  color: var(--cg-ink);
   min-height: 100vh;
   overflow-x: hidden;
 }
@@ -112,7 +132,7 @@ body {
   }
 
   .table-row {
-    @apply border-b border-cg-panelBorder/70 transition-colors even:bg-cg-zebra hover:bg-cg-primary/10 dark:border-slate-800/60 dark:even:bg-slate-800/30 dark:hover:bg-slate-800/50;
+    @apply border-b border-cg-border transition-colors even:bg-cg-zebra hover:bg-cg-primary/10 dark:border-slate-800/60 dark:even:bg-slate-800/30 dark:hover:bg-slate-800/50;
   }
 
   /* Badges */
@@ -212,7 +232,7 @@ body {
   }
 
   .cg-table tbody td {
-    @apply border-b border-cg-panelBorder/70 px-4 py-2.5 text-cg-ink dark:border-slate-800 dark:text-slate-200;
+    @apply border-b border-cg-border px-4 py-2.5 text-cg-ink dark:border-slate-800 dark:text-slate-200;
   }
 
   .cg-table tbody tr:nth-child(even) {
@@ -224,11 +244,11 @@ body {
   }
 
   .cg-pagination {
-    @apply flex flex-wrap items-center justify-between gap-3 border-t border-cg-panelBorder bg-cg-panel px-4 py-2 text-sm text-cg-muted dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400;
+    @apply flex flex-wrap items-center justify-between gap-3 border-t border-cg-border bg-cg-panel px-4 py-2 text-sm text-cg-muted dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400;
   }
 
   .cg-page-btn {
-    @apply flex h-7 min-w-[1.75rem] items-center justify-center rounded-md border border-cg-panelBorder bg-white px-2 text-sm font-medium text-cg-ink transition hover:bg-cg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200;
+    @apply flex h-7 min-w-[1.75rem] items-center justify-center rounded-md border border-cg-border bg-cg-surface px-2 text-sm font-medium text-cg-ink transition hover:bg-cg-primary/10 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200;
   }
 
   .cg-page-btn-active {

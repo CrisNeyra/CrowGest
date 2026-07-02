@@ -19,6 +19,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import DesvincularRemitoModal from '../components/ventas/DesvincularRemitoModal';
 
 const estadoBadge = {
@@ -38,6 +39,7 @@ export default function Remitos() {
     vincularFacturaARemito,
     desvincularFacturaDeRemito,
   } = useData();
+  const confirm = useConfirm();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroLista, setFiltroLista] = useState('emitidos');
@@ -100,7 +102,7 @@ export default function Remitos() {
   };
 
   const handleEmitirRapido = async (pedidoId) => {
-    if (!confirm('¿Emitir remito y descontar stock?')) return;
+    if (!(await confirm({ message: '¿Emitir remito y descontar stock?' }))) return;
     setProcessingId(pedidoId);
     try {
       const result = await emitirRemito(pedidoId);
@@ -114,7 +116,7 @@ export default function Remitos() {
   };
 
   const handleAnular = async (remitoId, numero) => {
-    if (!confirm(`¿Anular el remito ${numero}? Se revertirá el stock.`)) return;
+    if (!(await confirm({ message: `¿Anular el remito ${numero}? Se revertirá el stock.`, danger: true }))) return;
     setProcessingId(remitoId);
     try {
       await anularRemito(remitoId);

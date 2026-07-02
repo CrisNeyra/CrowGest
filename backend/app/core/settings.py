@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +34,17 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://crowgest:crowgest@localhost:5432/crowgest",
         description="DSN SQLAlchemy. En tests se usa sqlite+pysqlite:///:memory:",
     )
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_database_url(cls, value: object) -> object:
+        if isinstance(value, str):
+            if value.startswith("postgresql://") and "+psycopg" not in value:
+                return value.replace("postgresql://", "postgresql+psycopg://", 1)
+            if value.startswith("postgres://"):
+                return value.replace("postgres://", "postgresql+psycopg://", 1)
+        return value
+
     database_echo: bool = False
     database_pool_size: int = 5
     database_max_overflow: int = 10

@@ -44,16 +44,55 @@ Esto levanta:
 - Documentacion OpenAPI en `http://localhost:8000/api/v1/docs`.
 - Endpoint de salud: `GET http://localhost:8000/api/v1/health`.
 
-## Modulo ventas / comprobantes fiscales (v0.1)
+## Modulos implementados
+
+| Modulo | Prefijo | Estado |
+|--------|---------|--------|
+| maestros | `/api/v1/maestros` | CRUD clientes, productos, proveedores |
+| inventario | `/api/v1/inventario` | Movimientos kardex, ajustes de stock |
+| ventas | `/api/v1/ventas` | Presupuestos, pedidos, remitos, comprobantes fiscales |
+| compras | `/api/v1/compras` | OC, remitos compra, comprobantes proveedor |
+| tesoreria | `/api/v1/tesoreria` | Cuentas, movimientos, pagos |
+| ctacte | `/api/v1/ctacte` | Saldos clientes y proveedores |
+| reportes | `/api/v1/reportes` | Resumenes operativos |
+
+### Comprobantes fiscales (AFIP)
 
 | Metodo | Ruta | Descripcion |
 |--------|------|-------------|
 | GET | `/api/v1/ventas/comprobantes` | Lista comprobantes |
 | POST | `/api/v1/ventas/comprobantes` | Crea borrador |
-| POST | `/api/v1/ventas/comprobantes/{id}/emitir` | Emite CAE (modo `AFIP_MODE=simulated`) |
+| POST | `/api/v1/ventas/comprobantes/{id}/emitir` | Emite CAE |
 | POST | `/api/v1/ventas/comprobantes/{id}/nota-credito` | Nota de credito |
 | POST | `/api/v1/ventas/remitos/{rid}/vincular/{cid}` | Vincula remito ↔ comprobante |
-| POST | `/api/v1/ventas/remitos/{rid}/desvincular/{cid}` | Desvincula con reversion explicita |
+| POST | `/api/v1/ventas/remitos/{rid}/desvincular/{cid}` | Desvincula con reversion |
+
+### Ventas operativas
+
+| Metodo | Ruta |
+|--------|------|
+| GET/POST | `/api/v1/ventas/presupuestos` |
+| GET/POST | `/api/v1/ventas/pedidos` |
+| POST | `/api/v1/ventas/pedidos/{id}/autorizar` |
+| POST | `/api/v1/ventas/pedidos/{id}/cancelar` |
+| POST | `/api/v1/ventas/presupuestos/{id}/anular` |
+| POST | `/api/v1/ventas/presupuestos/{id}/convertir-pedido` |
+| GET/POST | `/api/v1/ventas/remitos` |
+
+### Inventario / kardex
+
+| Metodo | Ruta |
+|--------|------|
+| GET | `/api/v1/inventario/movimientos` |
+| POST | `/api/v1/inventario/ajustes` |
+
+Ver [docs/API_CONTRACTS.md](../docs/API_CONTRACTS.md) para mapeo camelCase ↔ snake_case.
+
+## Deploy en Render
+
+Ver [docs/DEPLOY_RENDER.md](../docs/DEPLOY_RENDER.md). Blueprint: `render.yaml` en la raíz del repo.
+
+## Modulo ventas / comprobantes fiscales (detalle v0.1)
 
 Todas las rutas (salvo health con auth deshabilitado en dev) requieren `Authorization: Bearer <Firebase JWT>`.
 
@@ -81,23 +120,46 @@ docker compose --profile tools up --build
 
 ## Puesta en marcha local sin Docker
 
-Requiere Python 3.12 y opcionalmente [`uv`](https://docs.astral.sh/uv/).
+Requiere **Python 3.12** y [`uv`](https://docs.astral.sh/uv/) (mismo flujo que CI).
+
+### Windows (PowerShell)
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+cd backend
+copy .env.example .env
+uv sync --all-extras
+uv run pytest -q
+uv run uvicorn app.main:app --reload
+```
+
+### Linux / macOS
 
 ```bash
 cd backend
 cp .env.example .env
-
-uv venv
-source .venv/bin/activate
-uv pip install -e ".[dev]"
-
+uv sync --all-extras
+uv run pytest -q
 uv run uvicorn app.main:app --reload
 ```
 
-Si preferis `pip` puro:
+Equivalente al job `backend` en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+cd backend
+uv run ruff check .
+uv run mypy app
+uv run pytest -q
+```
+
+### Sin uv (pip)
+
+```bash
+cd backend
+cp .env.example .env
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
 uvicorn app.main:app --reload
 ```

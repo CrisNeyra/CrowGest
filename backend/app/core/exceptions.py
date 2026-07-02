@@ -22,3 +22,7 @@ def bad_request(message: str, code: str = "BAD_REQUEST") -> AppError:
 
 def conflict(message: str, code: str = "CONFLICT") -> AppError:
     return AppError(status.HTTP_409_CONFLICT, message, code)
+
+
+def service_unavailable(message: str, code: str = "SERVICE_UNAVAILABLE") -> AppError:
+    return AppError(status.HTTP_503_SERVICE_UNAVAILABLE, message, code)

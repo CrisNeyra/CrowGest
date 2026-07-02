@@ -9,6 +9,15 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import get_db
+from app.modules.ventas.operaciones_schemas import (
+    PedidoCreateSchema,
+    PedidoReadSchema,
+    PresupuestoCreateSchema,
+    PresupuestoReadSchema,
+    RemitoCreateSchema,
+    RemitoReadSchema,
+)
+from app.modules.ventas.operaciones_service import VentasOperacionesService
 from app.modules.ventas.schemas import (
     ComprobanteCreateSchema,
     ComprobanteReadSchema,
@@ -24,6 +33,113 @@ router = APIRouter(prefix="/ventas", tags=["ventas"])
 
 def _service(db: Session = Depends(get_db)) -> VentasService:
     return VentasService(db)
+
+
+def _operaciones(db: Session = Depends(get_db)) -> VentasOperacionesService:
+    return VentasOperacionesService(db)
+
+
+@router.get("/presupuestos", response_model=list[PresupuestoReadSchema])
+def listar_presupuestos(
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> list[PresupuestoReadSchema]:
+    return service.list_presupuestos()
+
+
+@router.post(
+    "/presupuestos",
+    response_model=PresupuestoReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_presupuesto(
+    data: PresupuestoCreateSchema,
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> PresupuestoReadSchema:
+    return service.create_presupuesto(data)
+
+
+@router.post("/presupuestos/{presupuesto_id}/anular", response_model=PresupuestoReadSchema)
+def anular_presupuesto(
+    presupuesto_id: str,
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> PresupuestoReadSchema:
+    return service.anular_presupuesto(presupuesto_id)
+
+
+@router.post(
+    "/presupuestos/{presupuesto_id}/convertir-pedido",
+    response_model=PedidoReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def convertir_presupuesto_a_pedido(
+    presupuesto_id: str,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(get_current_user),
+) -> PedidoReadSchema:
+    return service.convertir_presupuesto_a_pedido(presupuesto_id, user)
+
+
+@router.get("/pedidos", response_model=list[PedidoReadSchema])
+def listar_pedidos(
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> list[PedidoReadSchema]:
+    return service.list_pedidos()
+
+
+@router.post(
+    "/pedidos",
+    response_model=PedidoReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_pedido(
+    data: PedidoCreateSchema,
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> PedidoReadSchema:
+    return service.create_pedido(data)
+
+
+@router.post("/pedidos/{pedido_id}/autorizar", response_model=PedidoReadSchema)
+def autorizar_pedido(
+    pedido_id: str,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(get_current_user),
+) -> PedidoReadSchema:
+    return service.autorizar_pedido(pedido_id, user)
+
+
+@router.post("/pedidos/{pedido_id}/cancelar", response_model=PedidoReadSchema)
+def cancelar_pedido(
+    pedido_id: str,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(get_current_user),
+) -> PedidoReadSchema:
+    return service.cancelar_pedido(pedido_id, user)
+
+
+@router.get("/remitos", response_model=list[RemitoReadSchema])
+def listar_remitos(
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(get_current_user),
+) -> list[RemitoReadSchema]:
+    return service.list_remitos()
+
+
+@router.post(
+    "/remitos",
+    response_model=RemitoReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_remito(
+    data: RemitoCreateSchema,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(get_current_user),
+) -> RemitoReadSchema:
+    return service.create_remito(data, user)
 
 
 @router.get("/comprobantes", response_model=list[ComprobanteReadSchema])

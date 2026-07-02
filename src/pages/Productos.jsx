@@ -3,10 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
+import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 
 export default function Productos() {
-  const { productos, addProducto, updateProducto, deleteProducto } = useData();
+  const { productos, loading, addProducto, updateProducto, deleteProducto } = useData();
+  const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategoria, setFilterCategoria] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -77,14 +79,18 @@ export default function Productos() {
   };
 
   const handleDelete = async (id) => {
-    if (confirm('¿Estás seguro de eliminar este producto?')) {
-      try {
-        await deleteProducto(id);
-        toast.success('Producto eliminado');
-      } catch (error) {
-        console.error(error);
-        toast.error('Hubo un error al eliminar el producto');
-      }
+    const ok = await confirm({
+      message: '¿Estás seguro de eliminar este producto?',
+      danger: true,
+      confirmLabel: 'Eliminar',
+    });
+    if (!ok) return;
+    try {
+      await deleteProducto(id);
+      toast.success('Producto eliminado');
+    } catch (error) {
+      console.error(error);
+      toast.error('Hubo un error al eliminar el producto');
     }
   };
 
@@ -139,7 +145,18 @@ export default function Productos() {
                 </tr>
               </thead>
               <tbody>
-                {filteredProductos.map((producto, index) => (
+                {loading &&
+                  Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`sk-${i}`} className="animate-pulse table-row">
+                      {Array.from({ length: 8 }).map((__, j) => (
+                        <td key={j} className="p-4">
+                          <div className="h-4 rounded bg-cg-border dark:bg-slate-700" />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                {!loading &&
+                  filteredProductos.map((producto, index) => (
                   <motion.tr
                     key={producto.id}
                     initial={{ opacity: 0 }}
@@ -215,7 +232,7 @@ export default function Productos() {
             </table>
           </div>
 
-          {filteredProductos.length === 0 && (
+          {!loading && filteredProductos.length === 0 && (
             <div className="text-center py-12">
               <p className="text-pastel-muted dark:text-slate-500">No se encontraron productos</p>
             </div>

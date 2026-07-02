@@ -28,6 +28,7 @@ class CurrentUser:
     email: str | None = None
     name: str | None = None
     claims: dict[str, Any] | None = None
+    permissions: tuple[str, ...] = ()
 
 
 def _init_firebase_if_needed(settings: Settings) -> None:
@@ -108,7 +109,19 @@ def get_current_user(
     """
 
     if settings.auth_disabled:
-        return CurrentUser(uid="dev-user", email="dev@crowgest.local", name="Dev User")
+        return CurrentUser(
+            uid="dev-user",
+            email="dev@crowgest.local",
+            name="Dev User",
+            permissions=(
+                "orders:create",
+                "orders:authorize",
+                "orders:cancel",
+                "orders:dispatch",
+                "stock:adjust",
+                "users:manage",
+            ),
+        )
 
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
