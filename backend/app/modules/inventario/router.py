@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import get_db
+from app.core.permissions import require_permission
 from app.modules.inventario.schemas import (
     AjusteStockResultSchema,
     AjusteStockSchema,
@@ -42,6 +43,6 @@ def listar_movimientos(
 def ajustar_stock(
     data: AjusteStockSchema,
     service: InventarioService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("stock:adjust")),
 ) -> AjusteStockResultSchema:
     return service.ajustar_stock_manual(data, user)

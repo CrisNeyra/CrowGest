@@ -8,6 +8,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import bad_request, not_found
+from app.modules.ctacte.service import apply_customer_saldo, apply_supplier_saldo
 from app.modules.tesoreria.models import CuentaTesoreria, MovimientoTesoreria, Pago
 from app.modules.tesoreria.schemas import (
     CuentaCreateSchema,
@@ -61,6 +63,8 @@ class TesoreriaService:
             monto=data.monto,
             concepto=data.concepto,
             referencia=data.referencia,
+            conciliado=False,
+            anulado=False,
         )
         self._db.add(mov)
         self._db.commit()
@@ -82,6 +86,34 @@ class TesoreriaService:
             estado="confirmado",
         )
         self._db.add(pago)
+        if data.cliente_id:
+            apply_customer_saldo(self._db, data.cliente_id, -data.monto)
+        if data.proveedor_id:
+            apply_supplier_saldo(self._db, data.proveedor_id, -data.monto)
+        self._db.commit()
+        self._db.refresh(pago)
+        return PagoReadSchema.model_validate(pago)
+
+    def conciliar_movimiento(self, movimiento_id: str, conciliado: bool) -> MovimientoReadSchema:
+        mov = self._db.get(MovimientoTesoreria, movimiento_id)
+        if mov is None or mov.anulado:
+            raise not_found("Movimiento no disponible", "MOVIMIENTO_NOT_FOUND")
+        mov.conciliado = conciliado
+        self._db.commit()
+        self._db.refresh(mov)
+        return MovimientoReadSchema.model_validate(mov)
+
+    def anular_pago(self, pago_id: str) -> PagoReadSchema:
+        pago = self._db.get(Pago, pago_id)
+        if pago is None:
+            raise not_found("Pago no encontrado", "PAGO_NOT_FOUND")
+        if pago.estado == "anulado":
+            raise bad_request("El pago ya esta anulado", "PAGO_ANULADO")
+        pago.estado = "anulado"
+        if pago.cliente_id:
+            apply_customer_saldo(self._db, pago.cliente_id, pago.monto)
+        if pago.proveedor_id:
+            apply_supplier_saldo(self._db, pago.proveedor_id, pago.monto)
         self._db.commit()
         self._db.refresh(pago)
         return PagoReadSchema.model_validate(pago)

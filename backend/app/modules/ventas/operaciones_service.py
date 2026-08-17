@@ -6,11 +6,13 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
-from app.core.exceptions import bad_request, conflict, not_found
+from app.core.exceptions import conflict, forbidden, not_found
+from app.core.numbering import next_prefixed_number
+from app.core.rbac import has_permission
 from app.modules.inventario.service import InventarioService
 from app.modules.ventas.models import Remito
 from app.modules.ventas.operaciones_models import Pedido, Presupuesto
@@ -32,15 +34,22 @@ class VentasOperacionesService:
         self._repo = VentasRepository(db)
         self._inventario = InventarioService(db)
 
-    def _next_numero(self, model: type, prefix: str) -> str:
-        count = self._db.scalar(select(func.count()).select_from(model)) or 0
-        return f"{prefix}-{int(count) + 1:06d}"
+    def _next_numero(self, column: object, prefix: str) -> str:
+        return next_prefixed_number(self._db, column, prefix)
+
+    def _line_subtotal(self, item: DocumentoLineaSchema) -> Decimal:
+        return (item.cantidad * item.precio_unitario).quantize(Decimal("0.0001"))
 
     def _sum_items(self, items: list[DocumentoLineaSchema]) -> Decimal:
-        return sum((Decimal(str(i.subtotal)) for i in items), Decimal("0"))
+        return sum((self._line_subtotal(i) for i in items), Decimal("0"))
 
     def _items_to_json(self, items: list[DocumentoLineaSchema]) -> list[dict[str, object]]:
-        return [i.model_dump(mode="json") for i in items]
+        dumped: list[dict[str, object]] = []
+        for item in items:
+            row = item.model_dump(mode="json")
+            row["subtotal"] = str(self._line_subtotal(item))
+            dumped.append(row)
+        return dumped
 
     def _remito_to_read(self, remito: Remito) -> RemitoReadSchema:
         return RemitoReadSchema(
@@ -64,7 +73,7 @@ class VentasOperacionesService:
     def create_presupuesto(self, data: PresupuestoCreateSchema) -> PresupuestoReadSchema:
         presupuesto = Presupuesto(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Presupuesto, "PRE"),
+            numero=self._next_numero(Presupuesto.numero, "PRE"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             estado="vigente",
@@ -100,7 +109,7 @@ class VentasOperacionesService:
 
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Pedido, "PED"),
+            numero=self._next_numero(Pedido.numero, "PED"),
             cliente_id=presupuesto.cliente_id,
             cliente_nombre=presupuesto.cliente_nombre,
             presupuesto_id=presupuesto.id,
@@ -132,7 +141,7 @@ class VentasOperacionesService:
     def create_pedido(self, data: PedidoCreateSchema) -> PedidoReadSchema:
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Pedido, "PED"),
+            numero=self._next_numero(Pedido.numero, "PED"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             presupuesto_id=data.presupuesto_id,
@@ -154,8 +163,8 @@ class VentasOperacionesService:
             raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
         if pedido.estado != "pending":
             raise conflict("Solo pedidos pendientes pueden autorizarse", "ORDER_NOT_PENDING")
-        if "orders:authorize" not in user.permissions:
-            raise bad_request("Sin permiso orders:authorize", "FORBIDDEN")
+        if not has_permission(user.permissions, "orders:authorize"):
+            raise forbidden("Sin permiso orders:authorize", "FORBIDDEN")
         pedido.estado = "authorized"
         pedido.fecha_autorizacion = datetime.now(UTC)
         self._repo.add_audit(
@@ -200,7 +209,7 @@ class VentasOperacionesService:
 
         remito = Remito(
             id=uuid.uuid4(),
-            numero=self._next_numero(Remito, "REM"),
+            numero=self._next_numero(Remito.numero, "REM"),
             pedido_id=data.pedido_id,
             pedido_numero=data.pedido_numero,
             cliente_id=data.cliente_id,

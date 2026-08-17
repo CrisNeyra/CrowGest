@@ -7,6 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import get_db
+from app.core.permissions import require_permission
+from app.modules.compras.extraccion import (
+    ComprobanteExtractedSchema,
+    ComprobanteExtractRequest,
+    extract_comprobante_from_text,
+)
 from app.modules.compras.schemas import (
     ComprobanteProveedorCreateSchema,
     ComprobanteProveedorReadSchema,
@@ -36,9 +42,27 @@ def listar_ordenes(
 def crear_orden(
     data: OrdenCompraCreateSchema,
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> OrdenCompraReadSchema:
     return service.create_orden(data)
+
+
+@router.post("/ordenes/{orden_id}/autorizar", response_model=OrdenCompraReadSchema)
+def autorizar_orden(
+    orden_id: str,
+    service: ComprasService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("purchases:authorize")),
+) -> OrdenCompraReadSchema:
+    return service.autorizar_orden(orden_id)
+
+
+@router.post("/ordenes/{orden_id}/cancelar", response_model=OrdenCompraReadSchema)
+def cancelar_orden(
+    orden_id: str,
+    service: ComprasService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
+) -> OrdenCompraReadSchema:
+    return service.cancelar_orden(orden_id)
 
 
 @router.get("/remitos", response_model=list[RemitoCompraReadSchema])
@@ -53,7 +77,7 @@ def listar_remitos_compra(
 def crear_remito_compra(
     data: RemitoCompraCreateSchema,
     service: ComprasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("purchases:receive")),
 ) -> RemitoCompraReadSchema:
     return service.create_remito_compra(data, user)
 
@@ -74,6 +98,15 @@ def listar_comprobantes_proveedor(
 def crear_comprobante_proveedor(
     data: ComprobanteProveedorCreateSchema,
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> ComprobanteProveedorReadSchema:
     return service.create_comprobante_proveedor(data)
+
+
+@router.post("/comprobantes/extraer", response_model=ComprobanteExtractedSchema)
+def extraer_comprobante_proveedor(
+    data: ComprobanteExtractRequest,
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
+) -> ComprobanteExtractedSchema:
+    """Extrae datos de un texto/OCR; no persiste (humano confirma)."""
+    return extract_comprobante_from_text(data.texto)

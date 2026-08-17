@@ -13,6 +13,7 @@ os.environ.setdefault("AUTH_DISABLED", "true")
 
 from fastapi.testclient import TestClient
 
+from app.core.db import Base, engine, init_db_tables
 from app.core.settings import get_settings
 from app.main import create_app
 
@@ -27,17 +28,8 @@ def _clear_settings_cache() -> Iterator[None]:
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
-    import app.modules.compras.models  # noqa: F401
-    import app.modules.inventario.models  # noqa: F401
-    import app.modules.maestros.models  # noqa: F401
-    import app.modules.tesoreria.models  # noqa: F401
-    import app.modules.ventas.models  # noqa: F401
-    import app.modules.ventas.operaciones_models  # noqa: F401
-
-    from app.core.db import Base, engine
-
     Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    init_db_tables()
     app = create_app()
     with TestClient(app) as test_client:
         yield test_client

@@ -23,6 +23,8 @@ class AfipEmissionRequest:
     cliente_id: str
     cae_manual: str | None = None
     cae_vencimiento_manual: datetime | None = None
+    doc_tipo: int = 99
+    doc_nro: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,8 @@ class AfipService:
             punto_venta=request.punto_venta,
             total=request.total,
             numero_fiscal=request.numero_fiscal,
+            doc_tipo=request.doc_tipo,
+            doc_nro=request.doc_nro,
         )
         return AfipEmissionResult(
             cae=result.cae,

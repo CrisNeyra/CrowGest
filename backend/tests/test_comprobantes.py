@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.core.db import Base, engine
+from app.core.db import engine
 from app.modules.maestros.models import Product
 from app.modules.ventas.models import Comprobante, Remito
 

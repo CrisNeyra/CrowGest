@@ -31,9 +31,14 @@ export default class ErrorBoundary extends Component {
             <h1 className="mb-2 text-xl font-bold text-pastel-ink dark:text-slate-100">
               Ocurrió un error inesperado
             </h1>
-            <p className="mb-6 text-sm text-pastel-muted dark:text-slate-400">
+            <p className="mb-2 text-sm text-pastel-muted dark:text-slate-400">
               La aplicación encontró un problema. Podés volver al inicio e intentar de nuevo.
             </p>
+            {this.state.error?.message && (
+              <p className="mb-6 break-words rounded-lg bg-slate-100 px-3 py-2 text-left text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {this.state.error.message}
+              </p>
+            )}
             <button
               type="button"
               onClick={this.handleReload}

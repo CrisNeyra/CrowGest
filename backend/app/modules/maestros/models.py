@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Integer, Numeric, String, Text, func
+from sqlalchemy import DateTime, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -19,6 +19,8 @@ class Customer(Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     telefono: Mapped[str | None] = mapped_column(String(64), nullable=True)
     direccion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cuit: Mapped[str | None] = mapped_column(String(13), nullable=True)
+    dni: Mapped[str | None] = mapped_column(String(12), nullable=True)
     saldo: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -38,8 +40,8 @@ class Product(Base):
     descripcion: Mapped[str | None] = mapped_column(Text, nullable=True)
     precio: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
     costo: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
-    stock: Mapped[int] = mapped_column(Integer, default=0)
-    stock_minimo: Mapped[int] = mapped_column(Integer, default=0)
+    stock: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
+    stock_minimo: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

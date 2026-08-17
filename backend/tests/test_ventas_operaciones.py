@@ -90,7 +90,7 @@ def test_flujo_presupuesto_pedido_remito(
 
     prod = client.get("/api/v1/maestros/productos")
     producto = next(p for p in prod.json() if p["id"] == producto_id)
-    assert producto["stock"] == 18
+    assert Decimal(str(producto["stock"])) == Decimal("18")
 
 
 def test_anular_presupuesto(client: TestClient, cliente_id: str, producto_id: str) -> None:

@@ -42,6 +42,8 @@ export default defineConfig({
             VITE_API_URL: API_URL,
             VITE_DATA_SOURCE: 'api',
             VITE_ENABLE_DEMO_ACCESS: 'true',
+            VITE_DEMO_EMAIL: 'demo@crowgest.local',
+            VITE_DEMO_PASSWORD: 'demo-local',
           },
         },
       ],

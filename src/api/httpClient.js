@@ -12,7 +12,7 @@ export function isFullApiMode() {
 }
 
 async function authHeaders() {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const headers = { 'Content-Type': 'application/json' };
   if (user) {
     const token = await user.getIdToken();

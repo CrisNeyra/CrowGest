@@ -4,10 +4,11 @@ import { Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Filter } from 'l
 import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { useData } from '../context/DataContext';
+import { useProductos } from '../hooks/useMaestros';
+import { roundMoney } from '../utils/money';
 
 export default function Productos() {
-  const { productos, loading, addProducto, updateProducto, deleteProducto } = useData();
+  const { productos, loading, addProducto, updateProducto, deleteProducto } = useProductos();
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategoria, setFilterCategoria] = useState('');
@@ -37,8 +38,8 @@ export default function Productos() {
     e.preventDefault();
     const productoData = {
       ...formData,
-      precio: parseFloat(formData.precio),
-      costo: parseFloat(formData.costo),
+      precio: roundMoney(formData.precio),
+      costo: roundMoney(formData.costo),
       stock: parseInt(formData.stock),
       stockMinimo: parseInt(formData.stockMinimo)
     };

@@ -10,9 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.exceptions import bad_request, conflict, not_found
+from app.modules.ctacte.service import apply_customer_saldo
 from app.modules.inventario.service import InventarioService
+from app.modules.maestros.models import Customer
+from app.modules.ventas.afip_docs import documento_receptor
 from app.modules.ventas.afip_service import AfipEmissionRequest, AfipService
-from app.modules.ventas.models import Comprobante, EstadoFiscal, EstadoRemito, Remito
+from app.modules.ventas.models import EstadoFiscal, EstadoRemito
 from app.modules.ventas.repository import VentasRepository
 from app.modules.ventas.schemas import (
     ComprobanteCreateSchema,
@@ -33,8 +36,17 @@ class VentasService:
     def crear_comprobante_borrador(
         self, data: ComprobanteCreateSchema, user: CurrentUser
     ) -> ComprobanteReadSchema:
-        total = sum((item.subtotal for item in data.items), Decimal("0"))
-        items_dict = [item.model_dump(mode="json") for item in data.items]
+        total = sum(
+            ((i.cantidad * i.precio_unitario).quantize(Decimal("0.0001")) for i in data.items),
+            Decimal("0"),
+        )
+        items_dict = []
+        for item in data.items:
+            row = item.model_dump(mode="json")
+            row["subtotal"] = str(
+                (item.cantidad * item.precio_unitario).quantize(Decimal("0.0001"))
+            )
+            items_dict.append(row)
         numero = self._repo.next_numero_interno()
 
         comp = self._repo.create_comprobante(
@@ -69,7 +81,12 @@ class VentasService:
         if comp.bloqueado or comp.cae:
             raise conflict("El comprobante ya tiene CAE", "COMPROBANTE_LOCKED")
 
-        secuencial = self._repo.count_comprobantes_fiscales_pv(data.punto_venta) + 1
+        customer = self._db.get(Customer, comp.cliente_id)
+        doc_tipo, doc_nro = documento_receptor(
+            getattr(customer, "cuit", None),
+            getattr(customer, "dni", None),
+        )
+        secuencial = self._repo.next_numero_fiscal(data.punto_venta)
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
                 tipo_comprobante=data.tipo_comprobante,
@@ -80,6 +97,8 @@ class VentasService:
                 cliente_id=comp.cliente_id,
                 cae_manual=None if data.usar_cae_simulado else data.cae,
                 cae_vencimiento_manual=data.cae_vencimiento,
+                doc_tipo=doc_tipo,
+                doc_nro=doc_nro,
             )
         )
 
@@ -95,6 +114,7 @@ class VentasService:
         comp.fecha_emision_fiscal = now
 
         if not comp.cta_cte_impactada and comp.saldo_pendiente > 0:
+            apply_customer_saldo(self._db, comp.cliente_id, comp.saldo_pendiente)
             comp.cta_cte_impactada = True
 
         self._repo.add_audit(
@@ -138,7 +158,7 @@ class VentasService:
         nc.comprobante_origen_id = origen.id
         nc.saldo_pendiente = Decimal("0")
 
-        secuencial = self._repo.count_comprobantes_fiscales_pv(origen.punto_venta) + 1
+        secuencial = self._repo.next_numero_fiscal(origen.punto_venta)
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
                 tipo_comprobante="NC",
@@ -165,6 +185,7 @@ class VentasService:
         origen.estado_fiscal = EstadoFiscal.ANULADO.value
         origen.saldo_pendiente = Decimal("0")
         if origen.cta_cte_impactada:
+            apply_customer_saldo(self._db, origen.cliente_id, -origen.total)
             origen.cta_cte_impactada = False
 
         self._repo.add_audit(
@@ -250,6 +271,7 @@ class VentasService:
 
         if data.revertir_cta_cte and comp.cta_cte_impactada:
             monto_cta_cte = comp.saldo_pendiente
+            apply_customer_saldo(self._db, comp.cliente_id, -monto_cta_cte)
             comp.cta_cte_impactada = False
             cta_cte_revertida = monto_cta_cte > 0
 
@@ -290,38 +312,3 @@ class VentasService:
 
     def listar_comprobantes(self) -> list[ComprobanteReadSchema]:
         return [ComprobanteReadSchema.model_validate(c) for c in self._repo.list_comprobantes()]
-
-    def registrar_remito_emitido(
-        self,
-        *,
-        numero: str,
-        pedido_id: str,
-        pedido_numero: str,
-        cliente_id: str,
-        items: list[dict[str, object]],
-        total: Decimal,
-        user: CurrentUser,
-        observaciones: str | None = None,
-    ) -> Remito:
-        remito = Remito(
-            numero=numero,
-            pedido_id=pedido_id,
-            pedido_numero=pedido_numero,
-            cliente_id=cliente_id,
-            items=items,
-            total=total,
-            observaciones=observaciones,
-            estado=EstadoRemito.EMITIDO.value,
-        )
-        self._db.add(remito)
-        self._db.flush()
-        self._repo.add_audit(
-            user_id=user.uid,
-            action="remito.emitido",
-            entity_type="remito",
-            entity_id=str(remito.id),
-            payload={"numero": numero, "pedido_id": pedido_id},
-        )
-        self._db.commit()
-        self._db.refresh(remito)
-        return remito

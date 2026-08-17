@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     afip_wsfe_url: str = Field(
         default="https://wswhomo.afip.gov.ar/wsfev1/service.asmx?WSDL"
     )
+
+    @model_validator(mode="after")
+    def reject_auth_disabled_in_production(self) -> Settings:
+        if self.environment == "production" and self.auth_disabled:
+            raise ValueError("AUTH_DISABLED no esta permitido cuando ENVIRONMENT=production")
+        return self
 
 
 @lru_cache(maxsize=1)

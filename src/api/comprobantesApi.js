@@ -1,6 +1,29 @@
-import { apiFetch, isApiEnabled } from './httpClient';
+import { apiFetch, apiGet, isApiEnabled } from './httpClient';
 
 export { isApiEnabled };
+
+export function mapFacturaFromApi(row) {
+  return {
+    id: String(row.id),
+    numero: row.numero_interno,
+    numeroFiscal: row.numero_fiscal,
+    clienteId: row.cliente_id,
+    pedidoId: row.pedido_id,
+    total: Number(row.total ?? 0),
+    saldoPendiente: Number(row.saldo_pendiente ?? 0),
+    estado: row.estado_fiscal === 'emitido' ? 'emitida' : row.estado_fiscal,
+    cae: row.cae,
+    items: row.items || [],
+    ctaCteImpactada: Boolean(row.cta_cte_impactada),
+    fecha: row.created_at || row.fecha_emision_fiscal,
+    createdAt: row.created_at,
+  };
+}
+
+export async function fetchComprobantes() {
+  const rows = await apiGet('/api/v1/ventas/comprobantes');
+  return rows.map(mapFacturaFromApi);
+}
 
 export async function crearComprobanteBorrador(payload) {
   return apiFetch('/api/v1/ventas/comprobantes', {

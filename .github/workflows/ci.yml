@@ -56,11 +56,44 @@ jobs:
         run: uv run mypy app
       - name: pytest
         working-directory: backend
-        run: uv run pytest -q --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov-fail-under=80
+        run: uv run pytest -q --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov-fail-under=80
         env:
           ENVIRONMENT: test
           DATABASE_URL: sqlite+pysqlite:///:memory:
           AUTH_DISABLED: "true"
+
+  e2e-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: Instalar backend
+        working-directory: backend
+        run: uv sync --all-extras
+      - name: Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: API E2E
+        run: npm run test:e2e:api
+        env:
+          ENVIRONMENT: test
+          AUTH_DISABLED: "true"
+          DATABASE_URL: sqlite+pysqlite:///:memory:
+      - name: UI smoke
+        run: npm run test:e2e:ui
+        env:
+          ENVIRONMENT: test
+          AUTH_DISABLED: "true"
+          DATABASE_URL: sqlite+pysqlite:///:memory:
 
   repo-hygiene:
     runs-on: ubuntu-latest

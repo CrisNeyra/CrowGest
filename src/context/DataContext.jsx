@@ -32,9 +32,7 @@ import {
   deleteClienteApi,
   deleteProductoApi,
   deleteProveedorApi,
-  fetchClientes,
   fetchProductos,
-  fetchProveedores,
   updateClienteApi,
   updateProductoApi,
   updateProveedorApi,
@@ -47,11 +45,23 @@ import {
   createPedidoApi,
   createPresupuestoApi,
   emitirRemitoApi,
-  fetchPedidos,
-  fetchPresupuestos,
-  fetchRemitos,
 } from '../api/ventasApi';
 import { ajustarStockApi, fetchMovimientos } from '../api/inventarioApi';
+import {
+  createOrdenCompraApi,
+  autorizarOrdenCompraApi,
+  cancelarOrdenCompraApi,
+  createRemitoCompraApi,
+  createComprobanteProveedorApi,
+} from '../api/comprasApi';
+import {
+  anularPagoApi,
+  conciliarMovimientoApi,
+  createCuentaTesoreriaApi,
+  createMovimientoTesoreriaApi,
+  createPagoApi,
+} from '../api/tesoreriaApi';
+import { loadApiCollections } from './data/loadApiCollections';
 
 const DataContext = createContext();
 
@@ -62,7 +72,7 @@ export function DataProvider({ children }) {
 
   // Cargar datos desde Firestore en tiempo real (colecciones no migradas a API)
   useEffect(() => {
-    if (!currentUser) {
+    if (!currentUser || !db) {
       setLoading(false);
       return undefined;
     }
@@ -111,27 +121,9 @@ export function DataProvider({ children }) {
     let cancelled = false;
     (async () => {
       try {
-        const [clientes, productos, proveedores, presupuestos, pedidos, remitos, movimientos] =
-          await Promise.all([
-          fetchClientes(),
-          fetchProductos(),
-          fetchProveedores(),
-          fetchPresupuestos(),
-          fetchPedidos(),
-          fetchRemitos(),
-          fetchMovimientos(),
-        ]);
+        const collections = await loadApiCollections();
         if (!cancelled) {
-          setData((prev) => ({
-            ...prev,
-            clientes,
-            productos,
-            proveedores,
-            presupuestos,
-            pedidos,
-            remitos,
-            movimientos,
-          }));
+          setData((prev) => ({ ...prev, ...collections }));
         }
       } catch (error) {
         console.error('Error al cargar maestros desde API:', error);
@@ -155,7 +147,7 @@ export function DataProvider({ children }) {
    * Aplica orderBy createdAt/fecha desc + limit para no traer toda la colección.
    */
   const subscribeOnDemand = useCallback((collName, { max = 300 } = {}) => {
-    if (!currentUser) return undefined;
+    if (!currentUser || !db) return undefined;
     if (isApiDataSource() && API_MANAGED_COLLECTIONS.includes(collName)) {
       return undefined;
     }
@@ -1032,6 +1024,11 @@ export function DataProvider({ children }) {
   // ================= COMPRAS =================
   const addOrdenCompra = async (orden) => {
     assertPermission(getActivePermissions(), 'purchases:create');
+    if (isApiDataSource()) {
+      const created = await createOrdenCompraApi(orden, data.proveedores);
+      setData((prev) => ({ ...prev, ordenesCompra: [created, ...prev.ordenesCompra] }));
+      return created;
+    }
     const newOrden = {
       proveedorId: orden.proveedorId,
       items: orden.items,
@@ -1047,6 +1044,14 @@ export function DataProvider({ children }) {
 
   const autorizarOrdenCompra = async (id) => {
     assertPermission(getActivePermissions(), 'purchases:authorize');
+    if (isApiDataSource()) {
+      const updated = await autorizarOrdenCompraApi(id);
+      setData((prev) => ({
+        ...prev,
+        ordenesCompra: prev.ordenesCompra.map((o) => (o.id === id ? updated : o)),
+      }));
+      return updated;
+    }
     const orden = data.ordenesCompra.find((o) => o.id === id);
     if (!orden || orden.estado !== 'pending') {
       throw new Error('Solo se pueden autorizar órdenes pendientes');
@@ -1059,6 +1064,14 @@ export function DataProvider({ children }) {
 
   const cancelarOrdenCompra = async (id) => {
     assertPermission(getActivePermissions(), 'purchases:create');
+    if (isApiDataSource()) {
+      const updated = await cancelarOrdenCompraApi(id);
+      setData((prev) => ({
+        ...prev,
+        ordenesCompra: prev.ordenesCompra.map((o) => (o.id === id ? updated : o)),
+      }));
+      return updated;
+    }
     const orden = data.ordenesCompra.find((o) => o.id === id);
     if (!orden || orden.estado !== 'pending') {
       throw new Error('Solo se pueden cancelar órdenes pendientes');
@@ -1068,6 +1081,20 @@ export function DataProvider({ children }) {
 
   const registrarRecepcionCompra = async (ordenId, lineas, recepcion = '') => {
     assertPermission(getActivePermissions(), 'purchases:receive');
+    if (isApiDataSource()) {
+      const orden = data.ordenesCompra.find((o) => o.id === ordenId);
+      if (!orden) throw new Error('Orden no encontrada');
+      const items = (lineas || []).map((l) => ({
+        productoId: l.productoId,
+        cantidad: l.cantidad,
+        precioUnitario: l.precioUnitario || l.precio || 0,
+        subtotal: (l.cantidad || 0) * (l.precioUnitario || l.precio || 0),
+        nombre: l.nombre,
+      }));
+      const remito = await createRemitoCompraApi({ orden, items });
+      setData((prev) => ({ ...prev, remitosCompra: [remito, ...prev.remitosCompra] }));
+      return remito;
+    }
     const orden = data.ordenesCompra.find((o) => o.id === ordenId);
     if (!orden || !['authorized', 'partial'].includes(orden.estado)) {
       throw new Error('La orden no está habilitada para recepción');
@@ -1355,6 +1382,14 @@ export function DataProvider({ children }) {
   };
 
   const addComprobanteProveedor = async (comprobante) => {
+    if (isApiDataSource()) {
+      const created = await createComprobanteProveedorApi(comprobante);
+      setData((prev) => ({
+        ...prev,
+        comprobantesProveedor: [created, ...prev.comprobantesProveedor],
+      }));
+      return created;
+    }
     assertPermission(getActivePermissions(), 'purchases:create');
     const proveedor = data.proveedores.find((p) => p.id === comprobante.proveedorId);
     if (!proveedor) {
@@ -1984,6 +2019,11 @@ export function DataProvider({ children }) {
 
   const addPago = async (pago) => {
     assertPermission(getActivePermissions(), 'payments:create');
+    if (isApiDataSource()) {
+      const created = await createPagoApi(pago);
+      setData((prev) => ({ ...prev, pagos: [created, ...prev.pagos] }));
+      return created;
+    }
     const batch = writeBatch(db);
     
     // 1. Crear pago
@@ -2165,6 +2205,14 @@ export function DataProvider({ children }) {
   };
 
   const anularPago = async (pagoId, motivo = '') => {
+    if (isApiDataSource()) {
+      const updated = await anularPagoApi(pagoId);
+      setData((prev) => ({
+        ...prev,
+        pagos: prev.pagos.map((p) => (p.id === pagoId ? updated : p)),
+      }));
+      return updated;
+    }
     assertPermission(getActivePermissions(), 'payments:create');
     const pago = data.pagos.find((p) => p.id === pagoId);
     if (!pago || pago.estado === 'anulado') {
@@ -2298,6 +2346,11 @@ export function DataProvider({ children }) {
   // ================= TESORERÍA =================
   const addCuentaTesoreria = async (cuenta) => {
     assertPermission(getActivePermissions(), 'payments:create');
+    if (isApiDataSource()) {
+      const created = await createCuentaTesoreriaApi(cuenta);
+      setData((prev) => ({ ...prev, cuentasTesoreria: [...prev.cuentasTesoreria, created] }));
+      return created;
+    }
     const saldoInicial = Number(cuenta.saldoInicial) || 0;
     const newCuenta = {
       nombre: cuenta.nombre,
@@ -2320,6 +2373,14 @@ export function DataProvider({ children }) {
 
   const conciliarMovimientoTesoreria = async (id, conciliado) => {
     assertPermission(getActivePermissions(), 'payments:create');
+    if (isApiDataSource()) {
+      const updated = await conciliarMovimientoApi(id, conciliado);
+      setData((prev) => ({
+        ...prev,
+        movimientosTesoreria: prev.movimientosTesoreria.map((m) => (m.id === id ? updated : m)),
+      }));
+      return updated;
+    }
     const movimiento = data.movimientosTesoreria.find((m) => m.id === id);
     if (!movimiento || movimiento.anulado) {
       throw new Error('Movimiento no disponible para conciliar');
@@ -2411,6 +2472,14 @@ export function DataProvider({ children }) {
   };
 
   const addMovimientoTesoreria = async (movimiento) => {
+    if (isApiDataSource()) {
+      const created = await createMovimientoTesoreriaApi(movimiento);
+      setData((prev) => ({
+        ...prev,
+        movimientosTesoreria: [created, ...prev.movimientosTesoreria],
+      }));
+      return created;
+    }
     assertPermission(getActivePermissions(), 'payments:create');
     const batch = writeBatch(db);
     const fecha = new Date().toISOString();

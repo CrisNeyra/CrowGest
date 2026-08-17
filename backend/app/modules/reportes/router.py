@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import get_db
+from app.core.permissions import require_permission
 from app.modules.maestros.models import Customer, Product, Supplier
 from app.modules.ventas.models import Comprobante
 from app.modules.ventas.operaciones_models import Pedido
@@ -76,8 +78,19 @@ def resumen_maestros(
 @router.get("/comisiones", response_model=list[ComisionVendedorSchema])
 def listar_comisiones(
     db: Session = Depends(get_db),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> list[ComisionVendedorSchema]:
-    """Placeholder: comisiones por vendedor cuando exista vendedor_id en pedidos."""
-    _ = db
-    return []
+    by_vendor: dict[str, list[Pedido]] = defaultdict(list)
+    rows = db.scalars(select(Pedido).where(Pedido.estado.in_(("authorized", "invoiced")))).all()
+    for pedido in rows:
+        meta = pedido.metadata_ or {}
+        vendor_id = str(meta.get("vendedorId") or meta.get("vendedor_id") or "sin-vendedor")
+        by_vendor[vendor_id].append(pedido)
+    return [
+        ComisionVendedorSchema(
+            vendedor_id=vendor_id,
+            total_pedidos=len(pedidos),
+            total_monto=sum((Decimal(str(p.total)) for p in pedidos), Decimal("0")),
+        )
+        for vendor_id, pedidos in sorted(by_vendor.items())
+    ]

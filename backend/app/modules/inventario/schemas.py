@@ -22,8 +22,8 @@ class StockMovementReadSchema(BaseModel):
     producto_id: str
     producto_nombre: str | None
     cantidad: Decimal
-    stock_anterior: int
-    stock_nuevo: int
+    stock_anterior: Decimal
+    stock_nuevo: Decimal
     referencia_tipo: str | None
     referencia_id: str | None
     motivo: str | None
@@ -33,5 +33,5 @@ class StockMovementReadSchema(BaseModel):
 
 class AjusteStockResultSchema(BaseModel):
     movimiento: StockMovementReadSchema
-    stock_anterior: int
-    stock_nuevo: int
+    stock_anterior: Decimal
+    stock_nuevo: Decimal

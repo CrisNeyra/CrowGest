@@ -13,6 +13,8 @@ class CustomerCreateSchema(BaseModel):
     email: str | None = None
     telefono: str | None = None
     direccion: str | None = None
+    cuit: str | None = None
+    dni: str | None = None
 
 
 class CustomerUpdateSchema(BaseModel):
@@ -20,6 +22,8 @@ class CustomerUpdateSchema(BaseModel):
     email: str | None = None
     telefono: str | None = None
     direccion: str | None = None
+    cuit: str | None = None
+    dni: str | None = None
 
 
 class CustomerReadSchema(BaseModel):
@@ -30,6 +34,8 @@ class CustomerReadSchema(BaseModel):
     email: str | None
     telefono: str | None
     direccion: str | None
+    cuit: str | None = None
+    dni: str | None = None
     saldo: Decimal
     created_at: datetime
     updated_at: datetime
@@ -42,8 +48,8 @@ class ProductCreateSchema(BaseModel):
     descripcion: str | None = None
     precio: Decimal = Field(default=Decimal("0"), ge=0)
     costo: Decimal = Field(default=Decimal("0"), ge=0)
-    stock: int = Field(default=0, ge=0)
-    stock_minimo: int = Field(default=0, ge=0)
+    stock: Decimal = Field(default=Decimal("0"), ge=0)
+    stock_minimo: Decimal = Field(default=Decimal("0"), ge=0)
 
 
 class ProductUpdateSchema(BaseModel):
@@ -53,8 +59,8 @@ class ProductUpdateSchema(BaseModel):
     descripcion: str | None = None
     precio: Decimal | None = Field(default=None, ge=0)
     costo: Decimal | None = Field(default=None, ge=0)
-    stock: int | None = Field(default=None, ge=0)
-    stock_minimo: int | None = Field(default=None, ge=0)
+    stock: Decimal | None = Field(default=None, ge=0)
+    stock_minimo: Decimal | None = Field(default=None, ge=0)
 
 
 class ProductReadSchema(BaseModel):
@@ -67,8 +73,8 @@ class ProductReadSchema(BaseModel):
     descripcion: str | None
     precio: Decimal
     costo: Decimal
-    stock: int
-    stock_minimo: int
+    stock: Decimal
+    stock_minimo: Decimal
     created_at: datetime
     updated_at: datetime
 

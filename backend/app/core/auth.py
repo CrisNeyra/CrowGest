@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.logging import get_logger
+from app.core.rbac import permissions_from_claims
 from app.core.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -95,6 +96,7 @@ def _verify_token(token: str, settings: Settings) -> CurrentUser:
         email=decoded.get("email"),
         name=decoded.get("name"),
         claims=decoded,
+        permissions=permissions_from_claims(decoded),
     )
 
 
@@ -113,14 +115,7 @@ def get_current_user(
             uid="dev-user",
             email="dev@crowgest.local",
             name="Dev User",
-            permissions=(
-                "orders:create",
-                "orders:authorize",
-                "orders:cancel",
-                "orders:dispatch",
-                "stock:adjust",
-                "users:manage",
-            ),
+            permissions=("*",),
         )
 
     if credentials is None or credentials.scheme.lower() != "bearer":

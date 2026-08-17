@@ -38,6 +38,9 @@ def test_remito_compra_suma_stock(client: TestClient) -> None:
     )
     assert orden.status_code == 201
     orden_id = orden.json()["id"]
+    auth = client.post(f"/api/v1/compras/ordenes/{orden_id}/autorizar", json={})
+    assert auth.status_code == 200
+    assert auth.json()["estado"] == "authorized"
 
     remito = client.post(
         "/api/v1/compras/remitos",
@@ -59,4 +62,4 @@ def test_remito_compra_suma_stock(client: TestClient) -> None:
 
     prod = client.get("/api/v1/maestros/productos")
     item = next(p for p in prod.json() if p["id"] == producto.id)
-    assert item["stock"] == 15
+    assert Decimal(str(item["stock"])) == Decimal("15")

@@ -183,6 +183,8 @@ class WsfeClient:
         punto_venta: int,
         total: Decimal,
         numero_fiscal: int,
+        doc_tipo: int = 99,
+        doc_nro: int = 0,
     ) -> WsfeCaeResult:
         try:
             from zeep import Client
@@ -200,8 +202,8 @@ class WsfeClient:
 
         detalle = {
             "Concepto": 1,
-            "DocTipo": 99,
-            "DocNro": 0,
+            "DocTipo": doc_tipo,
+            "DocNro": doc_nro,
             "CbteDesde": numero_fiscal,
             "CbteHasta": numero_fiscal,
             "CbteFch": hoy,

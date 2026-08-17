@@ -1,0 +1,144 @@
+import { apiGet, apiPost } from './httpClient';
+
+export function mapCuentaFromApi(row) {
+  const saldo = Number(row.saldo ?? 0);
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    tipo: row.tipo,
+    saldoInicial: saldo,
+    saldoActual: saldo,
+    activa: row.activa !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapMovimientoTesoreriaFromApi(row) {
+  return {
+    id: row.id,
+    cuentaId: row.cuenta_id,
+    tipo: row.tipo,
+    monto: Number(row.monto ?? 0),
+    concepto: row.concepto || '',
+    referencia: row.referencia || '',
+    conciliado: Boolean(row.conciliado),
+    anulado: Boolean(row.anulado),
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapPagoFromApi(row) {
+  return {
+    id: row.id,
+    numero: `P-${String(row.id).slice(0, 8)}`,
+    clienteId: row.cliente_id,
+    proveedorId: row.proveedor_id,
+    monto: Number(row.monto ?? 0),
+    metodoPago: row.metodo,
+    metodo: row.metodo,
+    concepto: row.concepto || '',
+    estado: row.estado,
+    tipo: row.cliente_id ? 'cliente' : row.proveedor_id ? 'proveedor' : 'otro',
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  };
+}
+
+export async function fetchCuentasTesoreria() {
+  const rows = await apiGet('/api/v1/tesoreria/cuentas');
+  return rows.map(mapCuentaFromApi);
+}
+
+export async function fetchMovimientosTesoreria() {
+  const rows = await apiGet('/api/v1/tesoreria/movimientos');
+  return rows.map(mapMovimientoTesoreriaFromApi);
+}
+
+export async function fetchPagos() {
+  const rows = await apiGet('/api/v1/tesoreria/pagos');
+  return rows.map(mapPagoFromApi);
+}
+
+export async function createCuentaTesoreriaApi(cuenta) {
+  const row = await apiPost('/api/v1/tesoreria/cuentas', {
+    nombre: cuenta.nombre,
+    tipo: cuenta.tipo || 'caja',
+    saldo: String(cuenta.saldoInicial ?? cuenta.saldo ?? 0),
+  });
+  return mapCuentaFromApi(row);
+}
+
+export async function createMovimientoTesoreriaApi(movimiento) {
+  const row = await apiPost('/api/v1/tesoreria/movimientos', {
+    cuenta_id: movimiento.cuentaId,
+    tipo: movimiento.tipo,
+    monto: String(movimiento.monto),
+    concepto: movimiento.concepto || null,
+    referencia: movimiento.referencia || null,
+  });
+  return mapMovimientoTesoreriaFromApi(row);
+}
+
+export async function createPagoApi(pago) {
+  const row = await apiPost('/api/v1/tesoreria/pagos', {
+    cliente_id: pago.clienteId || null,
+    proveedor_id: pago.proveedorId || null,
+    monto: String(pago.monto),
+    metodo: pago.metodoPago || pago.metodo || 'transferencia',
+    concepto: pago.concepto || pago.observaciones || null,
+  });
+  return mapPagoFromApi(row);
+}
+
+export async function conciliarMovimientoApi(id, conciliado) {
+  return mapMovimientoTesoreriaFromApi(
+    await apiPost(`/api/v1/tesoreria/movimientos/${id}/conciliar`, { conciliado: Boolean(conciliado) })
+  );
+}
+
+export async function anularPagoApi(id) {
+  return mapPagoFromApi(await apiPost(`/api/v1/tesoreria/pagos/${id}/anular`, {}));
+}
+
+export async function suggestConciliacionApi({ cuentaId, bankLines, movimientos }) {
+  const payload = {
+    cuenta_id: cuentaId,
+    bank_lines: bankLines.map((row, index) => ({
+      index: row.index ?? index,
+      fecha: row.fechaBanco,
+      descripcion: row.descripcionBanco || '',
+      referencia: row.referenciaBanco || '',
+      tipo: row.tipo,
+      monto: String(row.monto),
+    })),
+    movimientos: movimientos.map((mov) => ({
+      id: mov.id,
+      cuenta_id: mov.cuentaId || mov.cuenta_id,
+      tipo: mov.tipo,
+      monto: String(mov.monto),
+      concepto: mov.concepto || null,
+      fecha: mov.fecha || mov.createdAt,
+      conciliado: Boolean(mov.conciliado),
+      anulado: Boolean(mov.anulado),
+    })),
+  };
+  const result = await apiPost('/api/v1/tesoreria/conciliacion/sugerencias', payload);
+  return result.suggestions || [];
+}
+
+export function applyConciliacionSuggestions(rows, suggestions) {
+  const byIndex = new Map(suggestions.map((item) => [item.bank_index, item]));
+  return rows.map((row, index) => {
+    const match = byIndex.get(row.index ?? index);
+    if (!match?.movimiento_id) {
+      return { ...row, suggestedMovimientoId: '', score: 0, selected: false };
+    }
+    return {
+      ...row,
+      suggestedMovimientoId: match.movimiento_id,
+      score: match.score || 0,
+      selected: Boolean(match.selected),
+    };
+  });
+}

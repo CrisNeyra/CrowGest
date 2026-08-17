@@ -42,6 +42,8 @@ class MovimientoReadSchema(BaseModel):
     monto: Decimal
     concepto: str | None
     referencia: str | None
+    conciliado: bool = False
+    anulado: bool = False
     created_at: datetime
 
 

@@ -9,31 +9,44 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { PermissionsProvider, usePermissions } from './context/PermissionsContext';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import Dashboard from './pages/Dashboard';
+import Login from './pages/Login';
 
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Clientes = lazy(() => import('./pages/Clientes'));
-const Productos = lazy(() => import('./pages/Productos'));
-const StockKardex = lazy(() => import('./pages/StockKardex'));
-const Maestros = lazy(() => import('./pages/Maestros'));
-const Ventas = lazy(() => import('./pages/Ventas'));
-const Presupuestos = lazy(() => import('./pages/Presupuestos'));
-const Pedidos = lazy(() => import('./pages/Pedidos'));
-const PedidosAFacturar = lazy(() => import('./pages/PedidosAFacturar'));
-const Remitos = lazy(() => import('./pages/Remitos'));
-const Proveedores = lazy(() => import('./pages/Proveedores'));
-const Pagos = lazy(() => import('./pages/Pagos'));
-const OrdenesCompra = lazy(() => import('./pages/OrdenesCompra'));
-const RemitosCompra = lazy(() => import('./pages/RemitosCompra'));
-const ComprobantesProveedor = lazy(() => import('./pages/ComprobantesProveedor'));
-const CuentaCorriente = lazy(() => import('./pages/CuentaCorriente'));
-const CuentaCorrienteProveedores = lazy(() => import('./pages/CuentaCorrienteProveedores'));
-const Movimientos = lazy(() => import('./pages/Movimientos'));
-const Reportes = lazy(() => import('./pages/Reportes'));
-const Tesoreria = lazy(() => import('./pages/Tesoreria'));
-const Comisiones = lazy(() => import('./pages/Comisiones'));
-const Auditoria = lazy(() => import('./pages/Auditoria'));
-const Configuracion = lazy(() => import('./pages/Configuracion'));
-const Login = lazy(() => import('./pages/Login'));
+const lazyPage = (loader) =>
+  lazy(async () => {
+    try {
+      return await loader();
+    } catch (error) {
+      const message = String(error?.message || error);
+      if (message.includes('Failed to fetch dynamically imported module') || error?.name === 'ChunkLoadError') {
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw error;
+    }
+  });
+const Clientes = lazyPage(() => import('./pages/Clientes'));
+const Productos = lazyPage(() => import('./pages/Productos'));
+const StockKardex = lazyPage(() => import('./pages/StockKardex'));
+const Maestros = lazyPage(() => import('./pages/Maestros'));
+const Ventas = lazyPage(() => import('./pages/Ventas'));
+const Presupuestos = lazyPage(() => import('./pages/Presupuestos'));
+const Pedidos = lazyPage(() => import('./pages/Pedidos'));
+const PedidosAFacturar = lazyPage(() => import('./pages/PedidosAFacturar'));
+const Remitos = lazyPage(() => import('./pages/Remitos'));
+const Proveedores = lazyPage(() => import('./pages/Proveedores'));
+const Pagos = lazyPage(() => import('./pages/Pagos'));
+const OrdenesCompra = lazyPage(() => import('./pages/OrdenesCompra'));
+const RemitosCompra = lazyPage(() => import('./pages/RemitosCompra'));
+const ComprobantesProveedor = lazyPage(() => import('./pages/ComprobantesProveedor'));
+const CuentaCorriente = lazyPage(() => import('./pages/CuentaCorriente'));
+const CuentaCorrienteProveedores = lazyPage(() => import('./pages/CuentaCorrienteProveedores'));
+const Movimientos = lazyPage(() => import('./pages/Movimientos'));
+const Reportes = lazyPage(() => import('./pages/Reportes'));
+const Tesoreria = lazyPage(() => import('./pages/Tesoreria'));
+const Comisiones = lazyPage(() => import('./pages/Comisiones'));
+const Auditoria = lazyPage(() => import('./pages/Auditoria'));
+const Configuracion = lazyPage(() => import('./pages/Configuracion'));
 
 const AppLoader = ({ message = 'Cargando módulo...' }) => (
   <div className="flex min-h-screen items-center justify-center bg-base-light dark:bg-slate-950">
@@ -45,13 +58,17 @@ const AppLoader = ({ message = 'Cargando módulo...' }) => (
 );
 
 // Componente para proteger las rutas privadas
-const PrivateRoute = ({ children }) => {
+const PrivateRoute = ({ children, permission }) => {
   const { currentUser } = useAuth();
-  
+  const { can, loading } = usePermissions();
+
   if (!currentUser) {
     return <Navigate to="/login" />;
   }
-  
+  if (permission && !loading && !can(permission)) {
+    return <Navigate to="/" replace />;
+  }
+
   return children;
 };
 
@@ -96,18 +113,18 @@ function AppRoutes() {
       <Route path="/comprobantes" element={<Navigate to="/pedidos-a-facturar?tab=fiscal" replace />} />
       <Route path="/facturas" element={<Navigate to="/pedidos-a-facturar?tab=historial" replace />} />
       <Route path="/proveedores" element={<PrivateRoute><Proveedores /></PrivateRoute>} />
-      <Route path="/ordenes-compra" element={<PrivateRoute><OrdenesCompra /></PrivateRoute>} />
-      <Route path="/remitos-compra" element={<PrivateRoute><RemitosCompra /></PrivateRoute>} />
-      <Route path="/comprobantes-proveedor" element={<PrivateRoute><ComprobantesProveedor /></PrivateRoute>} />
-      <Route path="/pagos" element={<PrivateRoute><Pagos /></PrivateRoute>} />
+      <Route path="/ordenes-compra" element={<PrivateRoute permission="purchases:create"><OrdenesCompra /></PrivateRoute>} />
+      <Route path="/remitos-compra" element={<PrivateRoute permission="purchases:receive"><RemitosCompra /></PrivateRoute>} />
+      <Route path="/comprobantes-proveedor" element={<PrivateRoute permission="purchases:create"><ComprobantesProveedor /></PrivateRoute>} />
+      <Route path="/pagos" element={<PrivateRoute permission="payments:create"><Pagos /></PrivateRoute>} />
       <Route path="/cuenta-corriente" element={<PrivateRoute><CuentaCorriente /></PrivateRoute>} />
       <Route path="/cuenta-corriente-proveedores" element={<PrivateRoute><CuentaCorrienteProveedores /></PrivateRoute>} />
       <Route path="/movimientos" element={<PrivateRoute><Movimientos /></PrivateRoute>} />
-      <Route path="/reportes" element={<PrivateRoute><Reportes /></PrivateRoute>} />
-      <Route path="/tesoreria" element={<PrivateRoute><Tesoreria /></PrivateRoute>} />
-      <Route path="/comisiones" element={<PrivateRoute><Comisiones /></PrivateRoute>} />
-      <Route path="/auditoria" element={<PrivateRoute><Auditoria /></PrivateRoute>} />
-        <Route path="/configuracion" element={<PrivateRoute><Configuracion /></PrivateRoute>} />
+      <Route path="/reportes" element={<PrivateRoute permission="reports:read"><Reportes /></PrivateRoute>} />
+      <Route path="/tesoreria" element={<PrivateRoute permission="payments:create"><Tesoreria /></PrivateRoute>} />
+      <Route path="/comisiones" element={<PrivateRoute permission="reports:read"><Comisiones /></PrivateRoute>} />
+      <Route path="/auditoria" element={<PrivateRoute permission="users:manage"><Auditoria /></PrivateRoute>} />
+        <Route path="/configuracion" element={<PrivateRoute permission="users:manage"><Configuracion /></PrivateRoute>} />
       </Routes>
       </Suspense>
     </ErrorBoundary>
@@ -140,11 +157,13 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <PermissionsProvider>
-            <AppDataShell />
-          </PermissionsProvider>
-        </AuthProvider>
+        <ErrorBoundary>
+          <AuthProvider>
+            <PermissionsProvider>
+              <AppDataShell />
+            </PermissionsProvider>
+          </AuthProvider>
+        </ErrorBoundary>
       </ThemeProvider>
     </QueryClientProvider>
   );

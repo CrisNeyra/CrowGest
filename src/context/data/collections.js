@@ -39,6 +39,13 @@ export const API_MANAGED_COLLECTIONS = [
   'pedidos',
   'remitos',
   'movimientos',
+  'facturas',
+  'pagos',
+  'ordenes_compra',
+  'remitos_compra',
+  'comprobantes_proveedor',
+  'cuentas_tesoreria',
+  'movimientos_tesoreria',
 ];
 
 /** Colecciones que se sincronizan en tiempo real al iniciar sesión. */

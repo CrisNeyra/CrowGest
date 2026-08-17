@@ -10,6 +10,7 @@ import FilterBar from '../components/ui/FilterBar';
 import DocumentItemsModal from '../components/ventas/DocumentItemsModal';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
+import { useVentas } from '../hooks/useVentas';
 
 const estadoBadge = {
   vigente: 'badge-success',
@@ -24,17 +25,13 @@ const estadoLabel = {
 };
 
 export default function Presupuestos() {
+  const { clientes, productos, vendedores, condicionesVenta, bonificaciones } = useData();
   const {
     presupuestos,
-    clientes,
-    productos,
-    vendedores,
-    condicionesVenta,
-    bonificaciones,
     addPresupuesto,
     anularPresupuesto,
     convertirPresupuestoAPedido,
-  } = useData();
+  } = useVentas();
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');

@@ -5,12 +5,15 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
+from app.core.exceptions import conflict, not_found
+from app.core.numbering import next_prefixed_number
 from app.modules.compras.models import ComprobanteProveedor, OrdenCompra, RemitoCompra
 from app.modules.compras.schemas import (
+    CompraLineaSchema,
     ComprobanteProveedorCreateSchema,
     ComprobanteProveedorReadSchema,
     OrdenCompraCreateSchema,
@@ -18,6 +21,7 @@ from app.modules.compras.schemas import (
     RemitoCompraCreateSchema,
     RemitoCompraReadSchema,
 )
+from app.modules.ctacte.service import apply_supplier_saldo
 from app.modules.inventario.service import InventarioService
 
 
@@ -26,27 +30,54 @@ class ComprasService:
         self._db = db
         self._inventario = InventarioService(db)
 
-    def _next_numero(self, model: type, prefix: str) -> str:
-        count = self._db.scalar(select(func.count()).select_from(model)) or 0
-        return f"{prefix}-{int(count) + 1:06d}"
+    def _next_numero(self, column: object, prefix: str) -> str:
+        return next_prefixed_number(self._db, column, prefix)
+
+    def _line_subtotal(self, item: CompraLineaSchema) -> Decimal:
+        return (item.cantidad * item.precio_unitario).quantize(Decimal("0.0001"))
 
     def list_ordenes(self) -> list[OrdenCompraReadSchema]:
         rows = self._db.scalars(select(OrdenCompra).order_by(OrdenCompra.created_at.desc())).all()
         return [OrdenCompraReadSchema.model_validate(r) for r in rows]
 
     def create_orden(self, data: OrdenCompraCreateSchema) -> OrdenCompraReadSchema:
-        total = sum((Decimal(str(i.subtotal)) for i in data.items), Decimal("0"))
+        total = sum((self._line_subtotal(i) for i in data.items), Decimal("0"))
         orden = OrdenCompra(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(OrdenCompra, "OC"),
+            numero=self._next_numero(OrdenCompra.numero, "OC"),
             proveedor_id=data.proveedor_id,
             proveedor_nombre=data.proveedor_nombre,
             estado="pending",
             total=total,
-            items=[i.model_dump(mode="json") for i in data.items],
+            items=[
+                {**i.model_dump(mode="json"), "subtotal": str(self._line_subtotal(i))}
+                for i in data.items
+            ],
             observaciones=data.observaciones,
         )
         self._db.add(orden)
+        self._db.commit()
+        self._db.refresh(orden)
+        return OrdenCompraReadSchema.model_validate(orden)
+
+    def autorizar_orden(self, orden_id: str) -> OrdenCompraReadSchema:
+        orden = self._db.get(OrdenCompra, orden_id)
+        if orden is None:
+            raise not_found("Orden no encontrada", "OC_NOT_FOUND")
+        if orden.estado != "pending":
+            raise conflict("Solo se pueden autorizar ordenes pendientes", "OC_INVALID_STATE")
+        orden.estado = "authorized"
+        self._db.commit()
+        self._db.refresh(orden)
+        return OrdenCompraReadSchema.model_validate(orden)
+
+    def cancelar_orden(self, orden_id: str) -> OrdenCompraReadSchema:
+        orden = self._db.get(OrdenCompra, orden_id)
+        if orden is None:
+            raise not_found("Orden no encontrada", "OC_NOT_FOUND")
+        if orden.estado != "pending":
+            raise conflict("Solo se pueden cancelar ordenes pendientes", "OC_INVALID_STATE")
+        orden.estado = "cancelled"
         self._db.commit()
         self._db.refresh(orden)
         return OrdenCompraReadSchema.model_validate(orden)
@@ -62,7 +93,7 @@ class ComprasService:
     ) -> RemitoCompraReadSchema:
         remito = RemitoCompra(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(RemitoCompra, "RC"),
+            numero=self._next_numero(RemitoCompra.numero, "RC"),
             orden_id=data.orden_id,
             proveedor_id=data.proveedor_id,
             total=data.total,
@@ -95,17 +126,22 @@ class ComprasService:
     def create_comprobante_proveedor(
         self, data: ComprobanteProveedorCreateSchema
     ) -> ComprobanteProveedorReadSchema:
+        total = sum((self._line_subtotal(i) for i in data.items), Decimal("0"))
         comp = ComprobanteProveedor(
             id=str(uuid.uuid4()),
             numero=data.numero,
             proveedor_id=data.proveedor_id,
             tipo=data.tipo,
-            total=data.total,
-            saldo_pendiente=data.total,
-            items=[i.model_dump(mode="json") for i in data.items],
+            total=total,
+            saldo_pendiente=total,
+            items=[
+                {**i.model_dump(mode="json"), "subtotal": str(self._line_subtotal(i))}
+                for i in data.items
+            ],
             estado="pendiente",
         )
         self._db.add(comp)
+        apply_supplier_saldo(self._db, data.proveedor_id, total)
         self._db.commit()
         self._db.refresh(comp)
         return ComprobanteProveedorReadSchema.model_validate(comp)

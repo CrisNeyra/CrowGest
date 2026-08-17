@@ -33,6 +33,8 @@ import {
   TIPOS_CUENTA_TESORERIA,
 } from '../utils/tesoreria';
 import { parseBankFile, suggestBankMatches } from '../utils/bankImport';
+import { applyConciliacionSuggestions, suggestConciliacionApi } from '../api/tesoreriaApi';
+import { isFullApiMode } from '../api/httpClient';
 
 const loadExportTools = async () => {
   const [{ jsPDF }, autoTableModule, XLSX] = await Promise.all([
@@ -366,7 +368,19 @@ export default function Tesoreria() {
     setBankImportLoading(true);
     try {
       const parsed = await parseBankFile(file);
-      const suggested = suggestBankMatches(parsed, movimientosTesoreria, bankImportCuentaId);
+      let suggested = suggestBankMatches(parsed, movimientosTesoreria, bankImportCuentaId);
+      if (isFullApiMode()) {
+        try {
+          const apiSuggestions = await suggestConciliacionApi({
+            cuentaId: bankImportCuentaId,
+            bankLines: parsed,
+            movimientos: movimientosTesoreria.filter((mov) => mov.cuentaId === bankImportCuentaId),
+          });
+          suggested = applyConciliacionSuggestions(parsed, apiSuggestions);
+        } catch (error) {
+          console.warn('Conciliacion API no disponible, se usa heuristica local', error);
+        }
+      }
       setBankImportFileName(file.name);
       setBankImportRows(suggested);
       toast.success(`${suggested.length} filas importadas`);

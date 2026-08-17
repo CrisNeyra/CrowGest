@@ -55,9 +55,9 @@ export const NAV_MODULES = [
     icon: ShoppingBag,
     items: [
       { path: '/proveedores', label: 'Proveedores', icon: Truck },
-      { path: '/ordenes-compra', label: 'Órdenes de Compra', icon: ShoppingBag },
-      { path: '/remitos-compra', label: 'Rem. Compra', icon: PackageCheck },
-      { path: '/comprobantes-proveedor', label: 'Comp. Proveedor', icon: FileText },
+      { path: '/ordenes-compra', label: 'Órdenes de Compra', icon: ShoppingBag, permission: 'purchases:create' },
+      { path: '/remitos-compra', label: 'Rem. Compra', icon: PackageCheck, permission: 'purchases:receive' },
+      { path: '/comprobantes-proveedor', label: 'Comp. Proveedor', icon: FileText, permission: 'purchases:create' },
       { path: '/cuenta-corriente-proveedores', label: 'Cta. Proveedores', icon: Wallet },
     ],
   },
@@ -75,9 +75,9 @@ export const NAV_MODULES = [
     label: 'Tesorería',
     icon: CircleDollarSign,
     items: [
-      { path: '/tesoreria', label: 'Tesorería', icon: CircleDollarSign },
-      { path: '/pagos', label: 'Pagos', icon: CreditCard },
-      { path: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight },
+      { path: '/tesoreria', label: 'Tesorería', icon: CircleDollarSign, permission: 'payments:create' },
+      { path: '/pagos', label: 'Pagos', icon: CreditCard, permission: 'payments:create' },
+      { path: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight, permission: 'payments:create' },
     ],
   },
   {
@@ -86,7 +86,7 @@ export const NAV_MODULES = [
     icon: Users2,
     items: [
       { path: '/maestros', label: 'Vendedores', icon: Users2 },
-      { path: '/comisiones', label: 'Comisiones', icon: Award },
+      { path: '/comisiones', label: 'Comisiones', icon: Award, permission: 'reports:read' },
     ],
   },
   {
@@ -94,15 +94,15 @@ export const NAV_MODULES = [
     label: 'Informes',
     icon: BarChart3,
     items: [
-      { path: '/reportes', label: 'Reportes', icon: BarChart3 },
-      { path: '/auditoria', label: 'Auditoría', icon: History },
+      { path: '/reportes', label: 'Reportes', icon: BarChart3, permission: 'reports:read' },
+      { path: '/auditoria', label: 'Auditoría', icon: History, permission: 'users:manage' },
     ],
   },
   {
     id: 'administracion',
     label: 'Administración',
     icon: Settings,
-    items: [{ path: '/configuracion', label: 'Configuración', icon: ShieldCheck }],
+    items: [{ path: '/configuracion', label: 'Configuración', icon: ShieldCheck, permission: 'users:manage' }],
   },
 ];
 

@@ -245,4 +245,66 @@ export async function emitirRemitoApi(pedido, observaciones = '') {
   return mapRemitoFromApi(row);
 }
 
+export function useCreatePresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ presupuesto, clientes = [] }) => createPresupuestoApi(presupuesto, clientes),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY }),
+  });
+}
+
+export function useAnularPresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => anularPresupuestoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY }),
+  });
+}
+
+export function useConvertirPresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => convertirPresupuestoAPedidoApi(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY });
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+    },
+  });
+}
+
+export function useCreatePedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pedido, clientes = [] }) => createPedidoApi(pedido, clientes),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useAutorizarPedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => autorizarPedidoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useCancelarPedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => cancelarPedidoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useEmitirRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pedido, observaciones = '' }) => emitirRemitoApi(pedido, observaciones),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: REMITOS_KEY });
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+    },
+  });
+}
+
 export { mapPresupuestoFromApi, mapPedidoFromApi, mapRemitoFromApi };

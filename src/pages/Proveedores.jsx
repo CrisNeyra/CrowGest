@@ -6,17 +6,22 @@ import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
+import { useProveedores } from '../hooks/useMaestros';
 
 export default function Proveedores() {
   const {
-    proveedores,
     comprobantesProveedor,
-    loading,
+    loading: dataLoading,
+    addPago,
+  } = useData();
+  const {
+    proveedores,
+    loading: proveedoresLoading,
     addProveedor,
     updateProveedor,
     deleteProveedor,
-    addPago,
-  } = useData();
+  } = useProveedores();
+  const loading = dataLoading || proveedoresLoading;
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);

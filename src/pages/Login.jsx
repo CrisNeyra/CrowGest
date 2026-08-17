@@ -4,12 +4,14 @@ import { Mail, Lock, AlertCircle } from 'lucide-react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { toast } from 'sonner';
 import { auth } from '../firebase';
+import { useAuth } from '../context/AuthContext';
 import BrandLogo from '../components/layout/BrandLogo';
-import { DEMO_ACCESS, isDemoAccessEnabled } from '../config/demoAccess';
+import { DEMO_ACCESS, isDemoAccessEnabled, isDemoUser } from '../config/demoAccess';
 
 const LOGIN_VIDEO_SRC = '/videos/login-background.mp4';
 
 export default function Login() {
+  const { loginDemo } = useAuth();
   const demoEnabled = isDemoAccessEnabled();
   const [email, setEmail] = useState(demoEnabled ? DEMO_ACCESS.email : '');
   const [password, setPassword] = useState(demoEnabled ? DEMO_ACCESS.password : '');
@@ -23,6 +25,21 @@ export default function Login() {
     setLoading(true);
 
     try {
+      const demoMatch =
+        demoEnabled &&
+        isDemoUser(email) &&
+        password === DEMO_ACCESS.password;
+
+      if (demoMatch) {
+        loginDemo();
+        toast.success('Sesión demo iniciada');
+        return;
+      }
+
+      if (!auth) {
+        throw new Error('Firebase no configurado');
+      }
+
       await signInWithEmailAndPassword(auth, email, password);
       toast.success('Sesión iniciada correctamente');
     } catch (err) {
@@ -102,12 +119,13 @@ export default function Login() {
 
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-300">
+              <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-slate-300">
                 Correo electrónico
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
                 <input
+                  id="login-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -119,12 +137,13 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-300">
+              <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-slate-300">
                 Contraseña
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
                 <input
+                  id="login-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

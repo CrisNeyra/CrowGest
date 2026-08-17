@@ -7,6 +7,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
+import { mulMoney, sumMoney } from '../utils/money';
 
 export default function Ventas() {
   const { ventas, clientes, productos, addVenta } = useData();
@@ -62,8 +63,7 @@ export default function Ventas() {
     setCarrito(carrito.filter(item => item.productoId !== productoId));
   };
 
-  const calcularTotal = () =>
-    carrito.reduce((total, item) => total + (item.precio * item.cantidad), 0);
+  const calcularTotal = () => sumMoney(carrito.map((item) => mulMoney(item.precio, item.cantidad)));
 
   const handleSubmit = async () => {
     if (!selectedCliente || carrito.length === 0) return;
@@ -74,7 +74,7 @@ export default function Ventas() {
           productoId: item.productoId,
           cantidad: item.cantidad,
           precioUnitario: item.precio,
-          subtotal: item.precio * item.cantidad
+          subtotal: mulMoney(item.precio, item.cantidad)
         })),
         total: calcularTotal()
       });

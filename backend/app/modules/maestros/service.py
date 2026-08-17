@@ -39,6 +39,8 @@ class MaestrosService:
             email=data.email,
             telefono=data.telefono,
             direccion=data.direccion,
+            cuit=data.cuit,
+            dni=data.dni,
             saldo=Decimal("0"),
         )
         self._repo.add_customer(customer)

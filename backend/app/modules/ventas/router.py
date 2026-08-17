@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import get_db
+from app.core.permissions import require_permission
 from app.modules.ventas.operaciones_schemas import (
     PedidoCreateSchema,
     PedidoReadSchema,
@@ -55,10 +56,9 @@ def listar_presupuestos(
 def crear_presupuesto(
     data: PresupuestoCreateSchema,
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> PresupuestoReadSchema:
     return service.create_presupuesto(data)
-
 
 @router.post("/presupuestos/{presupuesto_id}/anular", response_model=PresupuestoReadSchema)
 def anular_presupuesto(
@@ -107,7 +107,7 @@ def crear_pedido(
 def autorizar_pedido(
     pedido_id: str,
     service: VentasOperacionesService = Depends(_operaciones),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("orders:authorize")),
 ) -> PedidoReadSchema:
     return service.autorizar_pedido(pedido_id, user)
 
@@ -137,10 +137,9 @@ def listar_remitos(
 def crear_remito(
     data: RemitoCreateSchema,
     service: VentasOperacionesService = Depends(_operaciones),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("orders:dispatch")),
 ) -> RemitoReadSchema:
     return service.create_remito(data, user)
-
 
 @router.get("/comprobantes", response_model=list[ComprobanteReadSchema])
 def listar_comprobantes(
@@ -168,10 +167,9 @@ def emitir_comprobante(
     comprobante_id: uuid.UUID,
     data: EmitirComprobanteSchema,
     service: VentasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("invoices:fiscal")),
 ) -> ComprobanteReadSchema:
     return service.emitir_comprobante_fiscal(comprobante_id, data, user)
-
 
 @router.post(
     "/comprobantes/{comprobante_id}/nota-credito",

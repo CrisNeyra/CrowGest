@@ -31,6 +31,8 @@ class MovimientoTesoreria(Base):
     monto: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     concepto: Mapped[str | None] = mapped_column(String(255), nullable=True)
     referencia: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    conciliado: Mapped[bool] = mapped_column(Boolean, default=False)
+    anulado: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

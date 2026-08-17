@@ -11,11 +11,12 @@ export const ROLES = {
       'invoices:*',
       'payments:create',
       'stock:*',
+      'reports:read',
     ],
   },
   vendedor: {
     label: 'Vendedor',
-    permissions: ['orders:create', 'invoices:create'],
+    permissions: ['orders:create', 'orders:dispatch', 'invoices:create'],
   },
   compras: {
     label: 'Compras',
@@ -23,7 +24,7 @@ export const ROLES = {
   },
   tesoreria: {
     label: 'Tesorería',
-    permissions: ['payments:create', 'payments:*', 'invoices:fiscal'],
+    permissions: ['payments:create', 'payments:*', 'invoices:fiscal', 'reports:read'],
   },
 };
 
@@ -41,7 +42,7 @@ export const PERMISSION_LABELS = {
   'invoices:create': 'Generar facturas internas',
   'invoices:fiscal': 'Emitir comprobantes fiscales (CAE)',
   'payments:create': 'Registrar cobros y pagos',
-  'users:manage': 'Administrar roles de usuarios',
+  'reports:read': 'Ver reportes y comisiones',
 };
 
 export function getPermissionsForRole(rol) {

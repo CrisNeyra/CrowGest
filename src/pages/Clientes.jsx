@@ -6,10 +6,10 @@ import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import DataTable from '../components/ui/DataTable';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { useData } from '../context/DataContext';
+import { useClientes } from '../hooks/useMaestros';
 
 export default function Clientes() {
-  const { clientes, loading, addCliente, updateCliente, deleteCliente } = useData();
+  const { clientes, loading, addCliente, updateCliente, deleteCliente } = useClientes();
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
