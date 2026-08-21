@@ -127,6 +127,32 @@ export async function suggestConciliacionApi({ cuentaId, bankLines, movimientos 
   return result.suggestions || [];
 }
 
+export async function fetchImportacionesBancarias() {
+  const rows = await apiGet('/api/v1/tesoreria/importaciones');
+  return rows.map((row) => ({
+    id: row.id,
+    cuentaId: row.cuenta_id,
+    cuentaNombre: row.cuenta_nombre,
+    fileName: row.file_name,
+    totalFilas: row.total_filas,
+    conciliadas: row.conciliadas,
+    rows: row.rows || [],
+    createdAt: row.created_at,
+  }));
+}
+
+export async function createImportacionBancariaApi({ cuentaId, fileName, rows }) {
+  const row = await apiPost('/api/v1/tesoreria/importaciones', {
+    cuenta_id: cuentaId,
+    file_name: fileName,
+    rows,
+  });
+  return {
+    importacionId: row.id,
+    conciliadas: row.conciliadas,
+  };
+}
+
 export function applyConciliacionSuggestions(rows, suggestions) {
   const byIndex = new Map(suggestions.map((item) => [item.bank_index, item]));
   return rows.map((row, index) => {

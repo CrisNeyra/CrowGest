@@ -24,6 +24,7 @@ from app.modules.ventas.operaciones_schemas import (
     PresupuestoReadSchema,
     RemitoCreateSchema,
     RemitoReadSchema,
+    VentaMostradorReadSchema,
 )
 from app.modules.ventas.repository import VentasRepository
 
@@ -211,10 +212,10 @@ class VentasOperacionesService:
             id=uuid.uuid4(),
             numero=self._next_numero(Remito.numero, "REM"),
             pedido_id=data.pedido_id,
-            pedido_numero=data.pedido_numero,
-            cliente_id=data.cliente_id,
-            total=data.total,
-            items=self._items_to_json(data.items),
+            pedido_numero=pedido.numero,
+            cliente_id=pedido.cliente_id,
+            total=pedido.total,
+            items=list(pedido.items or []),
             observaciones=data.observaciones,
         )
         self._db.add(remito)
@@ -241,3 +242,79 @@ class VentasOperacionesService:
         self._db.commit()
         self._db.refresh(remito)
         return self._remito_to_read(remito)
+
+    def list_ventas_mostrador(self) -> list[VentaMostradorReadSchema]:
+        from app.modules.maestros.models import VentaMostrador
+
+        rows = self._db.scalars(
+            select(VentaMostrador).order_by(VentaMostrador.created_at.desc())
+        ).all()
+        return [VentaMostradorReadSchema.model_validate(r) for r in rows]
+
+    def create_venta_mostrador(
+        self, data: PedidoCreateSchema, user: CurrentUser
+    ) -> VentaMostradorReadSchema:
+        from app.modules.maestros.models import Customer, VentaMostrador
+
+        customer = self._db.get(Customer, data.cliente_id)
+        cliente_nombre = data.cliente_nombre or (customer.nombre if customer else None)
+        pedido = Pedido(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(Pedido.numero, "PED"),
+            cliente_id=data.cliente_id,
+            cliente_nombre=cliente_nombre,
+            estado="authorized",
+            total=self._sum_items(data.items),
+            items=self._items_to_json(data.items),
+            observaciones=data.observaciones,
+            metadata_={"canal": "mostrador", **(data.metadata or {})},
+            fecha_autorizacion=datetime.now(UTC),
+        )
+        self._db.add(pedido)
+        self._db.flush()
+
+        remito = Remito(
+            id=uuid.uuid4(),
+            numero=self._next_numero(Remito.numero, "REM"),
+            pedido_id=pedido.id,
+            pedido_numero=pedido.numero,
+            cliente_id=pedido.cliente_id,
+            total=pedido.total,
+            items=list(pedido.items or []),
+            observaciones=data.observaciones,
+        )
+        self._db.add(remito)
+        self._inventario.apply_items_stock_delta(
+            items=remito.items,
+            signo=-1,
+            tipo="venta_mostrador",
+            user_id=user.uid,
+            referencia_tipo="venta_mostrador",
+            referencia_id=str(remito.id),
+            motivo=f"Mostrador {pedido.numero}",
+            commit=False,
+        )
+        pedido.remito_id = str(remito.id)
+
+        venta = VentaMostrador(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(VentaMostrador.numero, "V"),
+            cliente_id=data.cliente_id,
+            total=pedido.total,
+            items=list(pedido.items or []),
+            pedido_id=pedido.id,
+            remito_id=str(remito.id),
+            estado="completada",
+        )
+        self._db.add(venta)
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="mostrador.create",
+            entity_type="venta_mostrador",
+            entity_id=venta.id,
+            payload={"pedido_id": pedido.id, "total": str(pedido.total)},
+        )
+        self._db.commit()
+        self._db.refresh(venta)
+        return VentaMostradorReadSchema.model_validate(venta)
+

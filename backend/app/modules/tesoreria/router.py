@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
 from app.modules.tesoreria.conciliacion_ai import (
@@ -17,6 +17,8 @@ from app.modules.tesoreria.conciliacion_ai import (
 from app.modules.tesoreria.schemas import (
     CuentaCreateSchema,
     CuentaReadSchema,
+    ImportacionCreateSchema,
+    ImportacionReadSchema,
     MovimientoCreateSchema,
     MovimientoReadSchema,
     PagoCreateSchema,
@@ -38,7 +40,7 @@ def _service(db: Session = Depends(get_db)) -> TesoreriaService:
 @router.get("/cuentas", response_model=list[CuentaReadSchema])
 def listar_cuentas(
     service: TesoreriaService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> list[CuentaReadSchema]:
     return service.list_cuentas()
 
@@ -55,7 +57,7 @@ def crear_cuenta(
 @router.get("/movimientos", response_model=list[MovimientoReadSchema])
 def listar_movimientos(
     service: TesoreriaService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> list[MovimientoReadSchema]:
     return service.list_movimientos()
 
@@ -86,7 +88,7 @@ def conciliar_movimiento(
 @router.get("/pagos", response_model=list[PagoReadSchema])
 def listar_pagos(
     service: TesoreriaService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> list[PagoReadSchema]:
     return service.list_pagos()
 
@@ -116,3 +118,25 @@ def sugerir_conciliacion(
 ) -> ConciliacionResponseSchema:
     """Copiloto de conciliacion: sugiere matches; no persiste (humano confirma)."""
     return suggest_matches(data)
+
+
+@router.get("/importaciones", response_model=list[ImportacionReadSchema])
+def listar_importaciones(
+    service: TesoreriaService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
+) -> list[ImportacionReadSchema]:
+    return service.list_importaciones()
+
+
+@router.post(
+    "/importaciones",
+    response_model=ImportacionReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_importacion(
+    data: ImportacionCreateSchema,
+    service: TesoreriaService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
+) -> ImportacionReadSchema:
+    return service.create_importacion(data)
+

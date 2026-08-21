@@ -92,6 +92,7 @@ class MaestrosService:
         if product is None:
             raise not_found("Producto no encontrado", "PRODUCT_NOT_FOUND")
         updates = data.model_dump(exclude_unset=True)
+        updates.pop("stock", None)
         for key, value in updates.items():
             setattr(product, key, value)
         self._db.commit()

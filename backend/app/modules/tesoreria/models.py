@@ -42,6 +42,10 @@ class Pago(Base):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     cliente_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     proveedor_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    comprobante_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    comprobante_proveedor_id: Mapped[str | None] = mapped_column(
+        String(128), nullable=True, index=True
+    )
     monto: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     metodo: Mapped[str] = mapped_column(String(32))
     concepto: Mapped[str | None] = mapped_column(String(255), nullable=True)

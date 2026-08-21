@@ -46,6 +46,13 @@ export const API_MANAGED_COLLECTIONS = [
   'comprobantes_proveedor',
   'cuentas_tesoreria',
   'movimientos_tesoreria',
+  'vendedores',
+  'condiciones_venta',
+  'tipos_comprobante',
+  'bonificaciones',
+  'ventas',
+  'importaciones_bancarias',
+  'audit_log',
 ];
 
 /** Colecciones que se sincronizan en tiempo real al iniciar sesión. */

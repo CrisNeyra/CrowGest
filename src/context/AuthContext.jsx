@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { auth } from '../firebase';
-import { DEMO_ACCESS } from '../config/demoAccess';
+import { DEMO_ACCESS, isDemoAccessEnabled } from '../config/demoAccess';
 
 const DEMO_SESSION_KEY = 'crowgest-demo-session';
 
@@ -20,7 +20,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!auth) {
       try {
-        if (sessionStorage.getItem(DEMO_SESSION_KEY) === '1') {
+        if (isDemoAccessEnabled() && sessionStorage.getItem(DEMO_SESSION_KEY) === '1') {
           setCurrentUser(DEMO_USER);
         }
       } catch {
@@ -46,6 +46,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loginDemo = useCallback(() => {
+    if (!isDemoAccessEnabled()) {
+      return;
+    }
     try {
       sessionStorage.setItem(DEMO_SESSION_KEY, '1');
     } catch {

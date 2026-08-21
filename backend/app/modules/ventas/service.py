@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.exceptions import bad_request, conflict, not_found
+from app.modules.contabilidad.service import ContabilidadService
 from app.modules.ctacte.service import apply_customer_saldo
 from app.modules.inventario.service import InventarioService
 from app.modules.maestros.models import Customer
@@ -86,7 +87,17 @@ class VentasService:
             getattr(customer, "cuit", None),
             getattr(customer, "dni", None),
         )
-        secuencial = self._repo.next_numero_fiscal(data.punto_venta)
+        secuencial = self._repo.next_numero_fiscal(
+            data.punto_venta, data.tipo_comprobante, data.letra
+        )
+        numero_str = str(secuencial).zfill(8)
+        comp.tipo_comprobante = data.tipo_comprobante
+        comp.letra = data.letra
+        comp.punto_venta = data.punto_venta
+        comp.numero_fiscal = numero_str
+        self._db.commit()
+        self._db.refresh(comp)
+
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
                 tipo_comprobante=data.tipo_comprobante,
@@ -103,10 +114,7 @@ class VentasService:
         )
 
         now = datetime.now(UTC)
-        comp.tipo_comprobante = data.tipo_comprobante
-        comp.letra = data.letra
-        comp.punto_venta = data.punto_venta
-        comp.numero_fiscal = afip_result.numero_fiscal
+        comp.numero_fiscal = afip_result.numero_fiscal or numero_str
         comp.cae = afip_result.cae
         comp.cae_vencimiento = afip_result.cae_vencimiento
         comp.estado_fiscal = EstadoFiscal.EMITIDO.value
@@ -128,6 +136,7 @@ class VentasService:
                 "numero_fiscal": afip_result.numero_fiscal,
             },
         )
+        ContabilidadService(self._db).post_comprobante_venta(comp, user.uid)
         self._db.commit()
         self._db.refresh(comp)
         return ComprobanteReadSchema.model_validate(comp)
@@ -158,7 +167,16 @@ class VentasService:
         nc.comprobante_origen_id = origen.id
         nc.saldo_pendiente = Decimal("0")
 
-        secuencial = self._repo.next_numero_fiscal(origen.punto_venta)
+        secuencial = self._repo.next_numero_fiscal(origen.punto_venta, "NC", origen.letra)
+        numero_str = str(secuencial).zfill(8)
+        nc.tipo_comprobante = "NC"
+        nc.letra = origen.letra
+        nc.punto_venta = origen.punto_venta
+        nc.numero_fiscal = numero_str
+        self._db.commit()
+        self._db.refresh(nc)
+        self._db.refresh(origen)
+
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
                 tipo_comprobante="NC",
@@ -172,10 +190,7 @@ class VentasService:
         )
 
         now = datetime.now(UTC)
-        nc.tipo_comprobante = "NC"
-        nc.letra = origen.letra
-        nc.punto_venta = origen.punto_venta
-        nc.numero_fiscal = afip_result.numero_fiscal
+        nc.numero_fiscal = afip_result.numero_fiscal or numero_str
         nc.cae = afip_result.cae
         nc.cae_vencimiento = afip_result.cae_vencimiento
         nc.estado_fiscal = EstadoFiscal.EMITIDO.value
@@ -183,9 +198,10 @@ class VentasService:
         nc.fecha_emision_fiscal = now
 
         origen.estado_fiscal = EstadoFiscal.ANULADO.value
+        deuda = Decimal(str(origen.saldo_pendiente))
         origen.saldo_pendiente = Decimal("0")
-        if origen.cta_cte_impactada:
-            apply_customer_saldo(self._db, origen.cliente_id, -origen.total)
+        if origen.cta_cte_impactada and deuda > 0:
+            apply_customer_saldo(self._db, origen.cliente_id, -deuda)
             origen.cta_cte_impactada = False
 
         self._repo.add_audit(
@@ -196,6 +212,7 @@ class VentasService:
             payload={"origen_id": str(origen.id), "motivo": data.motivo},
             motivo=data.motivo,
         )
+        ContabilidadService(self._db).post_nota_credito(str(origen.id), user.uid)
         self._db.commit()
         self._db.refresh(nc)
         return ComprobanteReadSchema.model_validate(nc)

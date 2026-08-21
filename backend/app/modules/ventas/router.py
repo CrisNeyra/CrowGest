@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
 from app.modules.ventas.operaciones_schemas import (
@@ -17,6 +17,7 @@ from app.modules.ventas.operaciones_schemas import (
     PresupuestoReadSchema,
     RemitoCreateSchema,
     RemitoReadSchema,
+    VentaMostradorReadSchema,
 )
 from app.modules.ventas.operaciones_service import VentasOperacionesService
 from app.modules.ventas.schemas import (
@@ -43,7 +44,7 @@ def _operaciones(db: Session = Depends(get_db)) -> VentasOperacionesService:
 @router.get("/presupuestos", response_model=list[PresupuestoReadSchema])
 def listar_presupuestos(
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> list[PresupuestoReadSchema]:
     return service.list_presupuestos()
 
@@ -64,7 +65,7 @@ def crear_presupuesto(
 def anular_presupuesto(
     presupuesto_id: str,
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> PresupuestoReadSchema:
     return service.anular_presupuesto(presupuesto_id)
 
@@ -77,7 +78,7 @@ def anular_presupuesto(
 def convertir_presupuesto_a_pedido(
     presupuesto_id: str,
     service: VentasOperacionesService = Depends(_operaciones),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> PedidoReadSchema:
     return service.convertir_presupuesto_a_pedido(presupuesto_id, user)
 
@@ -85,7 +86,7 @@ def convertir_presupuesto_a_pedido(
 @router.get("/pedidos", response_model=list[PedidoReadSchema])
 def listar_pedidos(
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> list[PedidoReadSchema]:
     return service.list_pedidos()
 
@@ -98,7 +99,7 @@ def listar_pedidos(
 def crear_pedido(
     data: PedidoCreateSchema,
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
 ) -> PedidoReadSchema:
     return service.create_pedido(data)
 
@@ -116,7 +117,7 @@ def autorizar_pedido(
 def cancelar_pedido(
     pedido_id: str,
     service: VentasOperacionesService = Depends(_operaciones),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("orders:authorize")),
 ) -> PedidoReadSchema:
     return service.cancelar_pedido(pedido_id, user)
 
@@ -124,7 +125,7 @@ def cancelar_pedido(
 @router.get("/remitos", response_model=list[RemitoReadSchema])
 def listar_remitos(
     service: VentasOperacionesService = Depends(_operaciones),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("orders:dispatch")),
 ) -> list[RemitoReadSchema]:
     return service.list_remitos()
 
@@ -141,10 +142,32 @@ def crear_remito(
 ) -> RemitoReadSchema:
     return service.create_remito(data, user)
 
+
+@router.get("/mostrador", response_model=list[VentaMostradorReadSchema])
+def listar_mostrador(
+    service: VentasOperacionesService = Depends(_operaciones),
+    _user: CurrentUser = Depends(require_permission("orders:create")),
+) -> list[VentaMostradorReadSchema]:
+    return service.list_ventas_mostrador()
+
+
+@router.post(
+    "/mostrador",
+    response_model=VentaMostradorReadSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+def crear_mostrador(
+    data: PedidoCreateSchema,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(require_permission("orders:dispatch")),
+) -> VentaMostradorReadSchema:
+    return service.create_venta_mostrador(data, user)
+
+
 @router.get("/comprobantes", response_model=list[ComprobanteReadSchema])
 def listar_comprobantes(
     service: VentasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("invoices:create")),
 ) -> list[ComprobanteReadSchema]:
     return service.listar_comprobantes()
 
@@ -157,7 +180,7 @@ def listar_comprobantes(
 def crear_comprobante(
     data: ComprobanteCreateSchema,
     service: VentasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("invoices:create")),
 ) -> ComprobanteReadSchema:
     return service.crear_comprobante_borrador(data, user)
 
@@ -180,7 +203,7 @@ def nota_credito(
     comprobante_id: uuid.UUID,
     data: NotaCreditoSchema,
     service: VentasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("invoices:fiscal")),
 ) -> ComprobanteReadSchema:
     return service.crear_nota_credito(comprobante_id, data, user)
 
@@ -193,7 +216,7 @@ def vincular_remito(
     remito_id: uuid.UUID,
     comprobante_id: uuid.UUID,
     service: VentasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("invoices:create")),
 ) -> None:
     service.vincular_remito_comprobante(remito_id, comprobante_id, user)
 
@@ -207,6 +230,6 @@ def desvincular_remito(
     comprobante_id: uuid.UUID,
     data: DesvincularSchema,
     service: VentasService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("invoices:fiscal")),
 ) -> DesvincularResultSchema:
     return service.desvincular_remito_comprobante(remito_id, comprobante_id, data, user)

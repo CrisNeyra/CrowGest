@@ -68,7 +68,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["PLR2004", "ARG001", "S101", "PLC0415"]
 "alembic/*" = ["E501", "ARG001", "I001", "RUF100", "F401"]
-"scripts/*" = ["I001", "PLC0415", "RUF100", "F401"]
+"scripts/*" = ["I001", "PLC0415", "RUF100", "F401", "T201"]
 "app/core/auth.py" = ["PLC0415", "PLW0603"]
 "app/core/db.py" = ["PLC0415", "F401", "I001"]
 "app/modules/ventas/afip_docs.py" = ["PLR2004"]

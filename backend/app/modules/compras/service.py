@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
-from app.core.exceptions import conflict, not_found
+from app.core.exceptions import bad_request, conflict, not_found
 from app.core.numbering import next_prefixed_number
 from app.modules.compras.models import ComprobanteProveedor, OrdenCompra, RemitoCompra
 from app.modules.compras.schemas import (
@@ -21,6 +21,7 @@ from app.modules.compras.schemas import (
     RemitoCompraCreateSchema,
     RemitoCompraReadSchema,
 )
+from app.modules.contabilidad.service import ContabilidadService
 from app.modules.ctacte.service import apply_supplier_saldo
 from app.modules.inventario.service import InventarioService
 
@@ -91,13 +92,23 @@ class ComprasService:
     def create_remito_compra(
         self, data: RemitoCompraCreateSchema, user: CurrentUser
     ) -> RemitoCompraReadSchema:
+        orden = self._db.get(OrdenCompra, data.orden_id)
+        if orden is None:
+            raise not_found("Orden no encontrada", "OC_NOT_FOUND")
+        if orden.estado != "authorized":
+            raise conflict("La orden debe estar autorizada", "OC_NOT_AUTHORIZED")
+        if data.proveedor_id != orden.proveedor_id:
+            raise bad_request("El proveedor no coincide con la OC", "PROVEEDOR_MISMATCH")
+
+        items = list(orden.items or [])
+        total = Decimal(str(orden.total))
         remito = RemitoCompra(
             id=str(uuid.uuid4()),
             numero=self._next_numero(RemitoCompra.numero, "RC"),
-            orden_id=data.orden_id,
-            proveedor_id=data.proveedor_id,
-            total=data.total,
-            items=[i.model_dump(mode="json") for i in data.items],
+            orden_id=orden.id,
+            proveedor_id=orden.proveedor_id,
+            total=total,
+            items=items,
             estado="emitido",
         )
         self._db.add(remito)
@@ -142,6 +153,7 @@ class ComprasService:
         )
         self._db.add(comp)
         apply_supplier_saldo(self._db, data.proveedor_id, total)
+        ContabilidadService(self._db).post_comprobante_compra(comp)
         self._db.commit()
         self._db.refresh(comp)
         return ComprobanteProveedorReadSchema.model_validate(comp)

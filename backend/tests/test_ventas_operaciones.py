@@ -118,8 +118,33 @@ def test_cancelar_pedido(client: TestClient, cliente_id: str, producto_id: str) 
 def test_remito_sin_stock(client: TestClient, cliente_id: str, producto_id: str) -> None:
     ped = client.post(
         "/api/v1/ventas/pedidos",
-        json={"cliente_id": cliente_id, "items": [_linea(producto_id)]},
+        json={
+            "cliente_id": cliente_id,
+            "items": [
+                {
+                    "producto_id": producto_id,
+                    "cantidad": "999",
+                    "precio_unitario": "100",
+                    "subtotal": "99900",
+                    "nombre": "Producto A",
+                }
+            ],
+        },
     )
+    ped_body = ped.json()
+    client.post(f"/api/v1/ventas/pedidos/{ped_body['id']}/autorizar", json={})
+
+    rem = client.post(
+        "/api/v1/ventas/remitos",
+        json={
+            "pedido_id": ped_body["id"],
+            "pedido_numero": ped_body["numero"],
+            "cliente_id": cliente_id,
+            "items": [_linea(producto_id)],
+            "total": "200",
+        },
+    )
+    assert rem.status_code == 400
     ped_body = ped.json()
     client.post(f"/api/v1/ventas/pedidos/{ped_body['id']}/autorizar", json={})
 
@@ -141,3 +166,26 @@ def test_remito_sin_stock(client: TestClient, cliente_id: str, producto_id: str)
         },
     )
     assert rem.status_code == 400
+
+
+def test_venta_mostrador_reserva_stock(
+    client: TestClient, cliente_id: str, producto_id: str
+) -> None:
+    venta = client.post(
+        "/api/v1/ventas/mostrador",
+        json={
+            "cliente_id": cliente_id,
+            "items": [_linea(producto_id)],
+        },
+    )
+    assert venta.status_code == 201
+    body = venta.json()
+    assert body["estado"] == "completada"
+    assert body["pedido_id"]
+    assert body["remito_id"]
+    listed = client.get("/api/v1/ventas/mostrador")
+    assert listed.status_code == 200
+    assert any(item["id"] == body["id"] for item in listed.json())
+    prod = client.get("/api/v1/maestros/productos").json()
+    row = next(item for item in prod if item["id"] == producto_id)
+    assert Decimal(str(row["stock"])) == Decimal("18")

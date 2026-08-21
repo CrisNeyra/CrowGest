@@ -59,7 +59,6 @@ class ProductUpdateSchema(BaseModel):
     descripcion: str | None = None
     precio: Decimal | None = Field(default=None, ge=0)
     costo: Decimal | None = Field(default=None, ge=0)
-    stock: Decimal | None = Field(default=None, ge=0)
     stock_minimo: Decimal | None = Field(default=None, ge=0)
 
 
@@ -107,3 +106,126 @@ class SupplierReadSchema(BaseModel):
     saldo: Decimal
     created_at: datetime
     updated_at: datetime
+
+
+class VendedorCreateSchema(BaseModel):
+    nombre: str = Field(min_length=1, max_length=255)
+    email: str | None = None
+    telefono: str | None = None
+    comision_porcentaje: Decimal = Field(default=Decimal("0"), ge=0)
+    activo: bool = True
+
+
+class VendedorUpdateSchema(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=255)
+    email: str | None = None
+    telefono: str | None = None
+    comision_porcentaje: Decimal | None = Field(default=None, ge=0)
+    activo: bool | None = None
+
+
+class VendedorReadSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    nombre: str
+    email: str | None
+    telefono: str | None
+    comision_porcentaje: Decimal
+    activo: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class CondicionVentaCreateSchema(BaseModel):
+    nombre: str = Field(min_length=1, max_length=255)
+    dias_pago: int = Field(default=0, ge=0)
+    recargo_porcentaje: Decimal = Field(default=Decimal("0"), ge=0)
+    descuento_porcentaje: Decimal = Field(default=Decimal("0"), ge=0)
+    activo: bool = True
+
+
+class CondicionVentaUpdateSchema(BaseModel):
+    nombre: str | None = Field(default=None, min_length=1, max_length=255)
+    dias_pago: int | None = Field(default=None, ge=0)
+    recargo_porcentaje: Decimal | None = Field(default=None, ge=0)
+    descuento_porcentaje: Decimal | None = Field(default=None, ge=0)
+    activo: bool | None = None
+
+
+class CondicionVentaReadSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    nombre: str
+    dias_pago: int
+    recargo_porcentaje: Decimal
+    descuento_porcentaje: Decimal
+    activo: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class TipoComprobanteCreateSchema(BaseModel):
+    codigo: str = Field(min_length=1, max_length=16)
+    nombre: str = Field(min_length=1, max_length=255)
+    letra: str = Field(default="B", min_length=1, max_length=1)
+    afip_codigo: str | None = None
+    mueve_stock: bool = False
+    mueve_cta_cte: bool = True
+    activo: bool = True
+
+
+class TipoComprobanteUpdateSchema(BaseModel):
+    codigo: str | None = None
+    nombre: str | None = None
+    letra: str | None = None
+    afip_codigo: str | None = None
+    mueve_stock: bool | None = None
+    mueve_cta_cte: bool | None = None
+    activo: bool | None = None
+
+
+class TipoComprobanteReadSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    codigo: str
+    nombre: str
+    letra: str
+    afip_codigo: str | None
+    mueve_stock: bool
+    mueve_cta_cte: bool
+    activo: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class BonificacionCreateSchema(BaseModel):
+    nombre: str = Field(min_length=1, max_length=255)
+    tipo: str = Field(default="porcentaje")
+    valor: Decimal = Field(default=Decimal("0"), ge=0)
+    aplica_a: str = Field(default="general")
+    activo: bool = True
+
+
+class BonificacionUpdateSchema(BaseModel):
+    nombre: str | None = None
+    tipo: str | None = None
+    valor: Decimal | None = Field(default=None, ge=0)
+    aplica_a: str | None = None
+    activo: bool | None = None
+
+
+class BonificacionReadSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    nombre: str
+    tipo: str
+    valor: Decimal
+    aplica_a: str
+    activo: bool
+    created_at: datetime
+    updated_at: datetime
+

@@ -134,7 +134,8 @@ describe('Firestore rules - roles operativos', () => {
     await assertSucceeds(setDoc(doc(db, 'presupuestos', 'presupuesto-1'), { total: 1000 }));
     await assertSucceeds(setDoc(doc(db, 'pedidos', 'pedido-1'), { estado: 'pending' }));
 
-    await assertFails(setDoc(doc(db, 'facturas', 'factura-vendedor'), { total: 1000 }));
+    await assertFails(deleteDoc(doc(db, 'clientes', 'cliente-vendedor')));
+    await assertFails(updateDoc(doc(db, 'pedidos', 'pedido-1'), { estado: 'authorized' }));
     await assertFails(setDoc(doc(db, 'pagos', 'pago-vendedor'), { total: 1000 }));
     await assertFails(setDoc(doc(db, 'remitos', 'remito-vendedor'), { pedidoId: 'pedido-1' }));
     await assertFails(setDoc(doc(db, 'remitos_compra', 'remito-compra-vendedor'), { total: 1000 }));
@@ -219,6 +220,23 @@ describe('Firestore rules - roles operativos', () => {
         createdAt: new Date(),
       })
     );
+  });
+
+  test('vendedor no lee tesoreria ni auditoria', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'pagos', 'pago-secreto'), { total: 1 });
+      await setDoc(doc(db, 'audit_log', 'audit-secreto'), {
+        action: 'x',
+        entity: 'y',
+        userId: roles.admin,
+        createdAt: new Date(),
+      });
+    });
+    await assertFails(getDoc(doc(dbFor(roles.vendedor), 'pagos', 'pago-secreto')));
+    await assertFails(getDoc(doc(dbFor(roles.vendedor), 'audit_log', 'audit-secreto')));
+    await assertSucceeds(getDoc(doc(dbFor(roles.tesoreria), 'pagos', 'pago-secreto')));
+    await assertSucceeds(getDoc(doc(dbFor(roles.admin), 'audit_log', 'audit-secreto')));
   });
 
   test('lectura general requiere perfil valido', async () => {

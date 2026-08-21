@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
 from app.modules.compras.extraccion import (
@@ -33,7 +33,7 @@ def _service(db: Session = Depends(get_db)) -> ComprasService:
 @router.get("/ordenes", response_model=list[OrdenCompraReadSchema])
 def listar_ordenes(
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> list[OrdenCompraReadSchema]:
     return service.list_ordenes()
 
@@ -68,7 +68,7 @@ def cancelar_orden(
 @router.get("/remitos", response_model=list[RemitoCompraReadSchema])
 def listar_remitos_compra(
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("purchases:receive")),
 ) -> list[RemitoCompraReadSchema]:
     return service.list_remitos_compra()
 
@@ -85,7 +85,7 @@ def crear_remito_compra(
 @router.get("/comprobantes", response_model=list[ComprobanteProveedorReadSchema])
 def listar_comprobantes_proveedor(
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> list[ComprobanteProveedorReadSchema]:
     return service.list_comprobantes_proveedor()
 

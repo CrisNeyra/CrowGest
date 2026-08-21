@@ -4,6 +4,7 @@ import { Search, FileText, Receipt, Plus, ShieldCheck, History } from 'lucide-re
 import { Link, useSearchParams } from 'react-router-dom';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
+import { useVentas } from '../hooks/useVentas';
 import { usePermissions } from '../context/PermissionsContext';
 import NuevaFacturaModal from '../components/ventas/NuevaFacturaModal';
 import FacturasHistorialPanel from '../components/ventas/FacturasHistorialPanel';
@@ -17,7 +18,8 @@ const TABS = [
 ];
 
 export default function PedidosAFacturar() {
-  const { pedidos, facturas, clientes, productos } = useData();
+  const { facturas, clientes, productos } = useData();
+  const { pedidos } = useVentas();
   const { can } = usePermissions();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabFromUrl = searchParams.get('tab') || 'pendientes';

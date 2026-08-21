@@ -61,6 +61,7 @@ class Comprobante(Base):
             "uq_comprobante_fiscal",
             "punto_venta",
             "tipo_comprobante",
+            "letra",
             "numero_fiscal",
             unique=True,
             postgresql_where=text("numero_fiscal IS NOT NULL"),

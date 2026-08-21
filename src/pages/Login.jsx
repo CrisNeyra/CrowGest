@@ -14,7 +14,7 @@ export default function Login() {
   const { loginDemo } = useAuth();
   const demoEnabled = isDemoAccessEnabled();
   const [email, setEmail] = useState(demoEnabled ? DEMO_ACCESS.email : '');
-  const [password, setPassword] = useState(demoEnabled ? DEMO_ACCESS.password : '');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [videoVisible, setVideoVisible] = useState(true);
@@ -74,9 +74,6 @@ export default function Login() {
               : 'bg-slate-950'
           }`}
         />
-        {videoVisible && (
-          <div className="absolute bottom-0 right-0 h-40 w-56 bg-gradient-to-tl from-slate-950 via-slate-950/95 to-transparent" />
-        )}
       </div>
 
       <div className="relative z-10 flex min-h-screen items-center justify-center p-4">
@@ -98,10 +95,7 @@ export default function Login() {
                 <p className="mt-1 text-sm text-slate-300">
                   Usuario: <span className="font-medium text-slate-100">{DEMO_ACCESS.email}</span>
                 </p>
-                <p className="text-sm text-slate-300">
-                  Contraseña:{' '}
-                  <span className="font-medium text-slate-100">{DEMO_ACCESS.password}</span>
-                </p>
+                <p className="text-sm text-slate-400">Usá la contraseña definida en el entorno local. No se muestra.</p>
               </div>
             )}
           </div>

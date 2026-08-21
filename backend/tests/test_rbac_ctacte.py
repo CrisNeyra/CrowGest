@@ -25,10 +25,21 @@ def test_permissions_for_role_unknown() -> None:
 
 
 def test_authorize_forbidden_without_permission(client: TestClient) -> None:
-    def _no_perms() -> CurrentUser:
-        return CurrentUser(uid="x", email="x@test.com", permissions=("orders:create",))
+    def _vendedor() -> CurrentUser:
+        return CurrentUser(
+            uid="x",
+            email="x@test.com",
+            permissions=("orders:create", "maestros:read"),
+        )
 
-    client.app.dependency_overrides[get_current_user] = _no_perms
+    def _writer() -> CurrentUser:
+        return CurrentUser(
+            uid="w",
+            email="w@test.com",
+            permissions=("maestros:write", "maestros:read", "orders:create"),
+        )
+
+    client.app.dependency_overrides[get_current_user] = _writer
     created = client.post("/api/v1/maestros/clientes", json={"nombre": "Cli"})
     prod = client.post(
         "/api/v1/maestros/productos",
@@ -50,12 +61,100 @@ def test_authorize_forbidden_without_permission(client: TestClient) -> None:
             ],
         },
     )
+    client.app.dependency_overrides[get_current_user] = _vendedor
     auth = client.post(f"/api/v1/ventas/pedidos/{pedido.json()['id']}/autorizar", json={})
     assert auth.status_code == 403
+    forbidden_maestro = client.post("/api/v1/maestros/clientes", json={"nombre": "X"})
+    assert forbidden_maestro.status_code == 403
+    forbidden_reportes = client.get("/api/v1/reportes/ventas/resumen")
+    assert forbidden_reportes.status_code == 403
+    forbidden_compras = client.get("/api/v1/compras/ordenes")
+    assert forbidden_compras.status_code == 403
+    forbidden_stock = client.get("/api/v1/inventario/movimientos")
+    assert forbidden_stock.status_code == 403
+    listed_pedidos = client.get("/api/v1/ventas/pedidos")
+    assert listed_pedidos.status_code == 200
     client.app.dependency_overrides.clear()
 
 
-def test_customer_saldo_after_pago(client: TestClient) -> None:
+def test_maestros_write_and_stock_patch_rejected(client: TestClient) -> None:
+    def _vendedor() -> CurrentUser:
+        return CurrentUser(uid="v", permissions=("orders:create", "maestros:read"))
+
+    client.app.dependency_overrides[get_current_user] = _vendedor
+    assert client.post("/api/v1/maestros/clientes", json={"nombre": "No"}).status_code == 403
+    client.app.dependency_overrides.clear()
+
+    created = client.post(
+        "/api/v1/maestros/productos",
+        json={"nombre": "P", "precio": "1", "stock": 10},
+    )
+    pid = created.json()["id"]
+    patched = client.patch(f"/api/v1/maestros/productos/{pid}", json={"stock": 999, "nombre": "P2"})
+    assert patched.status_code == 200
+    assert Decimal(str(patched.json()["stock"])) == Decimal("10")
+    assert patched.json()["nombre"] == "P2"
+
+
+def test_nota_credito_forbidden_without_fiscal(client: TestClient) -> None:
+    def _no_fiscal() -> CurrentUser:
+        return CurrentUser(
+            uid="v",
+            permissions=("invoices:create", "maestros:read", "orders:create"),
+        )
+
+    created = client.post("/api/v1/maestros/clientes", json={"nombre": "C"})
+    prod = client.post(
+        "/api/v1/maestros/productos",
+        json={"nombre": "P", "precio": "10", "stock": 5},
+    )
+    pedido = client.post(
+        "/api/v1/ventas/pedidos",
+        json={
+            "cliente_id": created.json()["id"],
+            "items": [
+                {
+                    "producto_id": prod.json()["id"],
+                    "cantidad": "1",
+                    "precio_unitario": "10",
+                    "subtotal": "10",
+                    "nombre": "P",
+                }
+            ],
+        },
+    )
+    client.post(f"/api/v1/ventas/pedidos/{pedido.json()['id']}/autorizar", json={})
+    comp = client.post(
+        "/api/v1/ventas/comprobantes",
+        json={
+            "cliente_id": created.json()["id"],
+            "items": [
+                {
+                    "producto_id": prod.json()["id"],
+                    "cantidad": "1",
+                    "precio_unitario": "10",
+                    "subtotal": "10",
+                    "nombre": "P",
+                }
+            ],
+        },
+    )
+    emitido = client.post(
+        f"/api/v1/ventas/comprobantes/{comp.json()['id']}/emitir",
+        json={
+            "tipo_comprobante": "FB",
+            "letra": "B",
+            "punto_venta": 1,
+            "usar_cae_simulado": True,
+        },
+    )
+    client.app.dependency_overrides[get_current_user] = _no_fiscal
+    nc = client.post(
+        f"/api/v1/ventas/comprobantes/{emitido.json()['id']}/nota-credito",
+        json={"motivo": "x"},
+    )
+    assert nc.status_code == 403
+    client.app.dependency_overrides.clear()
     created = client.post("/api/v1/maestros/clientes", json={"nombre": "Deudor"})
     cid = created.json()["id"]
     db = SessionLocal()

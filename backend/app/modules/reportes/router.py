@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
 from app.modules.maestros.models import Customer, Product, Supplier
@@ -42,7 +42,7 @@ class ComisionVendedorSchema(BaseModel):
 @router.get("/ventas/resumen", response_model=ResumenVentasSchema)
 def resumen_ventas(
     db: Session = Depends(get_db),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> ResumenVentasSchema:
     total_comp = db.scalar(select(func.count()).select_from(Comprobante)) or 0
     total_fact = db.scalar(select(func.coalesce(func.sum(Comprobante.total), 0))) or Decimal("0")
@@ -66,7 +66,7 @@ def resumen_ventas(
 @router.get("/maestros/resumen", response_model=ResumenMaestrosSchema)
 def resumen_maestros(
     db: Session = Depends(get_db),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> ResumenMaestrosSchema:
     return ResumenMaestrosSchema(
         clientes=int(db.scalar(select(func.count()).select_from(Customer)) or 0),

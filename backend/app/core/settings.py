@@ -56,7 +56,11 @@ class Settings(BaseSettings):
     )
     auth_disabled: bool = Field(
         default=False,
-        description="Si es True, get_current_user devuelve un usuario stub (solo dev/test).",
+        description="Usuario stub si True (solo ENVIRONMENT=test).",
+    )
+    demo_access_token: str | None = Field(
+        default=None,
+        description="Bearer de sesion demo local (solo test/development).",
     )
 
     afip_mode: Literal["simulated", "homologacion", "production"] = Field(
@@ -86,9 +90,25 @@ class Settings(BaseSettings):
     )
 
     @model_validator(mode="after")
-    def reject_auth_disabled_in_production(self) -> Settings:
-        if self.environment == "production" and self.auth_disabled:
-            raise ValueError("AUTH_DISABLED no esta permitido cuando ENVIRONMENT=production")
+    def reject_insecure_runtime_config(self) -> Settings:
+        if self.auth_disabled and self.environment != "test":
+            raise ValueError("AUTH_DISABLED solo esta permitido cuando ENVIRONMENT=test")
+        if self.environment in ("production", "staging") and self.demo_access_token:
+            raise ValueError("DEMO_ACCESS_TOKEN no esta permitido en staging ni production")
+        if "*" in self.cors_origins or any(origin.strip() == "*" for origin in self.cors_origins):
+            raise ValueError("CORS_ORIGINS no puede incluir *")
+        if (
+            not self.auth_disabled
+            and self.environment in ("staging", "production")
+            and not self.firebase_credentials_json
+        ):
+            raise ValueError("FIREBASE_CREDENTIALS_JSON es obligatorio con auth activo")
+        if self.environment == "production" and self.afip_mode == "simulated":
+            raise ValueError("AFIP_MODE=simulated no esta permitido en production")
+        if self.afip_mode in ("homologacion", "production") and (
+            not self.afip_cuit or not self.afip_cert_path or not self.afip_key_path
+        ):
+            raise ValueError("AFIP homologacion/production requiere CUIT, certificado y clave")
         return self
 
 

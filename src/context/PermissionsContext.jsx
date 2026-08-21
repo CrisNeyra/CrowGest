@@ -72,14 +72,7 @@ export function PermissionsProvider({ children }) {
           setActivePermissions(perms);
         } else {
           const data = snap.data();
-          let rol = data.rol || 'vendedor';
-          if (isDemoUser(currentUser.email) && rol !== DEMO_ACCESS.role) {
-            rol = DEMO_ACCESS.role;
-            await updateDoc(userRef, {
-              rol,
-              updatedAt: new Date().toISOString(),
-            });
-          }
+          const rol = data.rol || 'vendedor';
           setProfile({ id: currentUser.uid, ...data, rol });
           const perms = getPermissionsForRole(rol);
           setPermissions(perms);

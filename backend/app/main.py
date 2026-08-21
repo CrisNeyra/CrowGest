@@ -13,11 +13,14 @@ from app.core.db import init_db_tables
 from app.core.logging import configure_logging, get_logger
 from app.core.settings import get_settings
 from app.modules.compras.router import router as compras_router
+from app.modules.contabilidad.router import router as contabilidad_router
 from app.modules.ctacte.router import router as ctacte_router
 from app.modules.inventario.router import router as inventario_router
+from app.modules.maestros.comercial_router import router as maestros_comercial_router
 from app.modules.maestros.router import router as maestros_router
 from app.modules.reportes.router import router as reportes_router
 from app.modules.tesoreria.router import router as tesoreria_router
+from app.modules.ventas.auditoria_router import router as auditoria_router
 from app.modules.ventas.router import router as ventas_router
 
 
@@ -45,14 +48,15 @@ def create_app() -> FastAPI:
     """Factory de la aplicacion FastAPI."""
 
     settings = get_settings()
+    docs_enabled = settings.environment in ("development", "test")
 
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         description="API REST del sistema de gestion CrowGest (ERP/CRM).",
-        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
-        docs_url=f"{settings.api_v1_prefix}/docs",
-        redoc_url=f"{settings.api_v1_prefix}/redoc",
+        openapi_url=f"{settings.api_v1_prefix}/openapi.json" if docs_enabled else None,
+        docs_url=f"{settings.api_v1_prefix}/docs" if docs_enabled else None,
+        redoc_url=f"{settings.api_v1_prefix}/redoc" if docs_enabled else None,
         lifespan=lifespan,
     )
 
@@ -60,18 +64,21 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
     app.include_router(health_router, prefix=settings.api_v1_prefix)
     app.include_router(maestros_router, prefix=settings.api_v1_prefix)
+    app.include_router(maestros_comercial_router, prefix=settings.api_v1_prefix)
     app.include_router(inventario_router, prefix=settings.api_v1_prefix)
     app.include_router(ventas_router, prefix=settings.api_v1_prefix)
     app.include_router(compras_router, prefix=settings.api_v1_prefix)
     app.include_router(tesoreria_router, prefix=settings.api_v1_prefix)
     app.include_router(ctacte_router, prefix=settings.api_v1_prefix)
     app.include_router(reportes_router, prefix=settings.api_v1_prefix)
+    app.include_router(auditoria_router, prefix=settings.api_v1_prefix)
+    app.include_router(contabilidad_router, prefix=settings.api_v1_prefix)
 
     return app
 

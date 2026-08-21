@@ -7,7 +7,6 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
-import { mulMoney, sumMoney } from '../utils/money';
 
 export default function Ventas() {
   const { ventas, clientes, productos, addVenta } = useData();
@@ -152,7 +151,10 @@ export default function Ventas() {
             <button onClick={exportToExcel} className="btn-secondary">
               <Download size={18} className="text-emerald-500" /> Excel
             </button>
-            <button onClick={() => setShowModal(true)} className="btn-primary">
+            <button
+              onClick={() => setShowModal(true)}
+              className="btn-primary"
+            >
               <Plus size={18} /> Nueva Venta
             </button>
           </div>

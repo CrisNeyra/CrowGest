@@ -14,12 +14,42 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
         "payments:create",
         "stock:*",
         "reports:read",
+        "maestros:read",
         "maestros:write",
+        "users:manage",
+        "accounting:read",
+        "accounting:write",
     ),
-    "vendedor": ("orders:create", "orders:dispatch", "invoices:create"),
-    "compras": ("purchases:*", "stock:adjust"),
-    "tesoreria": ("payments:create", "payments:*", "invoices:fiscal", "reports:read"),
+    "vendedor": (
+        "orders:create",
+        "orders:dispatch",
+        "invoices:create",
+        "maestros:read",
+    ),
+    "compras": ("purchases:*", "stock:adjust", "maestros:read", "maestros:write"),
+    "tesoreria": (
+        "payments:create",
+        "payments:*",
+        "invoices:fiscal",
+        "reports:read",
+        "maestros:read",
+    ),
+    "contador": (
+        "accounting:read",
+        "accounting:write",
+        "accounting:close",
+        "reports:read",
+        "maestros:read",
+        "invoices:fiscal",
+    ),
 }
+
+_KNOWN_PERMISSIONS: frozenset[str] = frozenset(
+    code
+    for perms in ROLE_PERMISSIONS.values()
+    for code in perms
+    if code != "*"
+)
 
 
 def permissions_for_role(role: str | None) -> tuple[str, ...]:
@@ -38,10 +68,16 @@ def has_permission(granted: Sequence[str], required: str) -> bool:
 
 
 def permissions_from_claims(decoded: Mapping[str, Any]) -> tuple[str, ...]:
-    raw = decoded.get("permissions")
-    if isinstance(raw, list) and raw:
-        return tuple(str(item) for item in raw)
     role = decoded.get("role") or decoded.get("rol")
-    if isinstance(role, str):
-        return permissions_for_role(role)
-    return ()
+    role_perms = permissions_for_role(role) if isinstance(role, str) else ()
+    raw = decoded.get("permissions")
+    extra: list[str] = []
+    if isinstance(raw, list):
+        for item in raw:
+            code = str(item)
+            if code == "*" or code.endswith(":*"):
+                continue
+            if code in _KNOWN_PERMISSIONS:
+                extra.append(code)
+    merged = tuple(dict.fromkeys((*role_perms, *extra)))
+    return merged

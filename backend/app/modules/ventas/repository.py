@@ -121,9 +121,11 @@ class VentasRepository:
     def next_numero_interno(self) -> str:
         return next_prefixed_number(self._db, Comprobante.numero_interno, "F")
 
-    def next_numero_fiscal(self, punto_venta: int) -> int:
+    def next_numero_fiscal(self, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
         stmt = select(func.max(Comprobante.numero_fiscal)).where(
             Comprobante.punto_venta == punto_venta,
+            Comprobante.tipo_comprobante == tipo_comprobante,
+            Comprobante.letra == letra,
             Comprobante.numero_fiscal.is_not(None),
         )
         if self._db.get_bind().dialect.name == "postgresql":

@@ -46,6 +46,7 @@ const Reportes = lazyPage(() => import('./pages/Reportes'));
 const Tesoreria = lazyPage(() => import('./pages/Tesoreria'));
 const Comisiones = lazyPage(() => import('./pages/Comisiones'));
 const Auditoria = lazyPage(() => import('./pages/Auditoria'));
+const Contabilidad = lazyPage(() => import('./pages/Contabilidad'));
 const Configuracion = lazyPage(() => import('./pages/Configuracion'));
 
 const AppLoader = ({ message = 'Cargando módulo...' }) => (
@@ -101,29 +102,36 @@ function AppRoutes() {
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
       
       <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
-      <Route path="/clientes" element={<PrivateRoute><Clientes /></PrivateRoute>} />
-      <Route path="/productos" element={<PrivateRoute><Productos /></PrivateRoute>} />
-      <Route path="/stock-kardex" element={<PrivateRoute><StockKardex /></PrivateRoute>} />
-      <Route path="/maestros" element={<PrivateRoute><Maestros /></PrivateRoute>} />
-      <Route path="/ventas" element={<PrivateRoute><Ventas /></PrivateRoute>} />
-      <Route path="/presupuestos" element={<PrivateRoute><Presupuestos /></PrivateRoute>} />
-      <Route path="/pedidos" element={<PrivateRoute><Pedidos /></PrivateRoute>} />
-      <Route path="/pedidos-a-facturar" element={<PrivateRoute><PedidosAFacturar /></PrivateRoute>} />
-      <Route path="/remitos" element={<PrivateRoute><Remitos /></PrivateRoute>} />
+      <Route path="/clientes" element={<PrivateRoute permission="maestros:read"><Clientes /></PrivateRoute>} />
+      <Route path="/productos" element={<PrivateRoute permission="maestros:read"><Productos /></PrivateRoute>} />
+      <Route path="/stock-kardex" element={<PrivateRoute permission="stock:adjust"><StockKardex /></PrivateRoute>} />
+      <Route path="/maestros" element={<PrivateRoute permission="maestros:write"><Maestros /></PrivateRoute>} />
+      <Route path="/ventas" element={<PrivateRoute permission="orders:create"><Ventas /></PrivateRoute>} />
+      <Route path="/presupuestos" element={<PrivateRoute permission="orders:create"><Presupuestos /></PrivateRoute>} />
+      <Route path="/pedidos" element={<PrivateRoute permission="orders:create"><Pedidos /></PrivateRoute>} />
+      <Route path="/pedidos-a-facturar" element={<PrivateRoute permission="invoices:create"><PedidosAFacturar /></PrivateRoute>} />
+      <Route path="/remitos" element={<PrivateRoute permission="orders:dispatch"><Remitos /></PrivateRoute>} />
       <Route path="/comprobantes" element={<Navigate to="/pedidos-a-facturar?tab=fiscal" replace />} />
       <Route path="/facturas" element={<Navigate to="/pedidos-a-facturar?tab=historial" replace />} />
-      <Route path="/proveedores" element={<PrivateRoute><Proveedores /></PrivateRoute>} />
+      <Route path="/proveedores" element={<PrivateRoute permission="maestros:read"><Proveedores /></PrivateRoute>} />
       <Route path="/ordenes-compra" element={<PrivateRoute permission="purchases:create"><OrdenesCompra /></PrivateRoute>} />
       <Route path="/remitos-compra" element={<PrivateRoute permission="purchases:receive"><RemitosCompra /></PrivateRoute>} />
       <Route path="/comprobantes-proveedor" element={<PrivateRoute permission="purchases:create"><ComprobantesProveedor /></PrivateRoute>} />
       <Route path="/pagos" element={<PrivateRoute permission="payments:create"><Pagos /></PrivateRoute>} />
-      <Route path="/cuenta-corriente" element={<PrivateRoute><CuentaCorriente /></PrivateRoute>} />
-      <Route path="/cuenta-corriente-proveedores" element={<PrivateRoute><CuentaCorrienteProveedores /></PrivateRoute>} />
-      <Route path="/movimientos" element={<PrivateRoute><Movimientos /></PrivateRoute>} />
+      <Route path="/cuenta-corriente" element={<PrivateRoute permission="maestros:read"><CuentaCorriente /></PrivateRoute>} />
+      <Route path="/cuenta-corriente-proveedores" element={<PrivateRoute permission="maestros:read"><CuentaCorrienteProveedores /></PrivateRoute>} />
+      <Route path="/movimientos" element={<PrivateRoute permission="payments:create"><Movimientos /></PrivateRoute>} />
       <Route path="/reportes" element={<PrivateRoute permission="reports:read"><Reportes /></PrivateRoute>} />
       <Route path="/tesoreria" element={<PrivateRoute permission="payments:create"><Tesoreria /></PrivateRoute>} />
       <Route path="/comisiones" element={<PrivateRoute permission="reports:read"><Comisiones /></PrivateRoute>} />
       <Route path="/auditoria" element={<PrivateRoute permission="users:manage"><Auditoria /></PrivateRoute>} />
+      <Route path="/contabilidad" element={<Navigate to="/contabilidad/plan" replace />} />
+      <Route path="/contabilidad/plan" element={<PrivateRoute permission="accounting:read"><Contabilidad /></PrivateRoute>} />
+      <Route path="/contabilidad/diario" element={<PrivateRoute permission="accounting:read"><Contabilidad /></PrivateRoute>} />
+      <Route path="/contabilidad/mayor" element={<PrivateRoute permission="accounting:read"><Contabilidad /></PrivateRoute>} />
+      <Route path="/contabilidad/balance" element={<PrivateRoute permission="accounting:read"><Contabilidad /></PrivateRoute>} />
+      <Route path="/contabilidad/iva" element={<PrivateRoute permission="accounting:read"><Contabilidad /></PrivateRoute>} />
+      <Route path="/contabilidad/asiento" element={<PrivateRoute permission="accounting:write"><Contabilidad /></PrivateRoute>} />
         <Route path="/configuracion" element={<PrivateRoute permission="users:manage"><Configuracion /></PrivateRoute>} />
       </Routes>
       </Suspense>

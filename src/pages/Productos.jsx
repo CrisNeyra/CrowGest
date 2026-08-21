@@ -5,10 +5,13 @@ import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useProductos } from '../hooks/useMaestros';
+import { usePermissions } from '../context/PermissionsContext';
 import { roundMoney } from '../utils/money';
 
 export default function Productos() {
   const { productos, loading, addProducto, updateProducto, deleteProducto } = useProductos();
+  const { can } = usePermissions();
+  const canWrite = can('maestros:write');
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategoria, setFilterCategoria] = useState('');
@@ -124,10 +127,12 @@ export default function Productos() {
               </select>
             </div>
           </div>
+          {canWrite && (
           <button onClick={() => setShowModal(true)} className="btn-primary">
             <Plus size={18} />
             Nuevo Producto
           </button>
+          )}
         </div>
 
         <div className="card overflow-hidden p-0">
@@ -212,6 +217,7 @@ export default function Productos() {
                       </span>
                     </td>
                     <td className="p-4">
+                      {canWrite && (
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleEdit(producto)}
@@ -226,6 +232,7 @@ export default function Productos() {
                           <Trash2 size={16} />
                         </button>
                       </div>
+                      )}
                     </td>
                   </motion.tr>
                 ))}

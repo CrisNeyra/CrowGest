@@ -21,6 +21,7 @@ import {
   Award,
   History,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 
 /**
@@ -87,6 +88,19 @@ export const NAV_MODULES = [
     items: [
       { path: '/maestros', label: 'Vendedores', icon: Users2 },
       { path: '/comisiones', label: 'Comisiones', icon: Award, permission: 'reports:read' },
+    ],
+  },
+  {
+    id: 'contabilidad',
+    label: 'Contabilidad',
+    icon: BookOpen,
+    items: [
+      { path: '/contabilidad/plan', label: 'Plan de cuentas', icon: BookOpen, permission: 'accounting:read' },
+      { path: '/contabilidad/diario', label: 'Libro diario', icon: FileText, permission: 'accounting:read' },
+      { path: '/contabilidad/mayor', label: 'Mayor', icon: FileText, permission: 'accounting:read' },
+      { path: '/contabilidad/balance', label: 'Balance', icon: BarChart3, permission: 'accounting:read' },
+      { path: '/contabilidad/iva', label: 'IVA', icon: Receipt, permission: 'accounting:read' },
+      { path: '/contabilidad/asiento', label: 'Asiento manual', icon: FileText, permission: 'accounting:write' },
     ],
   },
   {

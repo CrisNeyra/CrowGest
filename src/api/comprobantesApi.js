@@ -12,6 +12,8 @@ export function mapFacturaFromApi(row) {
     total: Number(row.total ?? 0),
     saldoPendiente: Number(row.saldo_pendiente ?? 0),
     estado: row.estado_fiscal === 'emitido' ? 'emitida' : row.estado_fiscal,
+    estadoFiscal: row.estado_fiscal,
+    esNotaCredito: Boolean(row.es_nota_credito),
     cae: row.cae,
     items: row.items || [],
     ctaCteImpactada: Boolean(row.cta_cte_impactada),

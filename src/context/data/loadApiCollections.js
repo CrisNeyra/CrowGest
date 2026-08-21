@@ -1,5 +1,9 @@
-import { fetchClientes, fetchProductos, fetchProveedores } from '../../api/maestrosApi';
-import { fetchPedidos, fetchPresupuestos, fetchRemitos } from '../../api/ventasApi';
+import {
+  fetchClientes, fetchProductos, fetchProveedores,
+  fetchVendedores, fetchCondicionesVenta, fetchTiposComprobante, fetchBonificaciones,
+  fetchAuditoria,
+} from '../../api/maestrosApi';
+import { fetchPedidos, fetchPresupuestos, fetchRemitos, fetchMostrador } from '../../api/ventasApi';
 import { fetchMovimientos } from '../../api/inventarioApi';
 import { fetchComprobantes } from '../../api/comprobantesApi';
 import {
@@ -11,6 +15,7 @@ import {
   fetchCuentasTesoreria,
   fetchMovimientosTesoreria,
   fetchPagos,
+  fetchImportacionesBancarias,
 } from '../../api/tesoreriaApi';
 
 /** Carga las colecciones migradas a FastAPI en un solo round-trip paralelo. */
@@ -30,6 +35,13 @@ export async function loadApiCollections() {
     cuentasTesoreria,
     movimientosTesoreria,
     pagos,
+    vendedores,
+    condicionesVenta,
+    tiposComprobante,
+    bonificaciones,
+    ventas,
+    importacionesBancarias,
+    auditLog,
   ] = await Promise.all([
     fetchClientes(),
     fetchProductos(),
@@ -45,6 +57,13 @@ export async function loadApiCollections() {
     fetchCuentasTesoreria(),
     fetchMovimientosTesoreria(),
     fetchPagos(),
+    fetchVendedores(),
+    fetchCondicionesVenta(),
+    fetchTiposComprobante(),
+    fetchBonificaciones(),
+    fetchMostrador(),
+    fetchImportacionesBancarias(),
+    fetchAuditoria().catch(() => []),
   ]);
   return {
     clientes,
@@ -61,5 +80,12 @@ export async function loadApiCollections() {
     cuentasTesoreria,
     movimientosTesoreria,
     pagos,
+    vendedores,
+    condicionesVenta,
+    tiposComprobante,
+    bonificaciones,
+    ventas,
+    importacionesBancarias,
+    auditLog,
   };
 }

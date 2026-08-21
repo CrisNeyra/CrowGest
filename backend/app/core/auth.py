@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.logging import get_logger
-from app.core.rbac import permissions_from_claims
+from app.core.rbac import permissions_for_role, permissions_from_claims
 from app.core.settings import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -74,7 +74,7 @@ def _verify_token(token: str, settings: Settings) -> CurrentUser:
     from firebase_admin import auth as fb_auth
 
     try:
-        decoded = fb_auth.verify_id_token(token)
+        decoded = fb_auth.verify_id_token(token, check_revoked=True)
     except Exception as exc:
         logger.info("Token Firebase invalido: %s", exc)
         raise HTTPException(
@@ -106,7 +106,7 @@ def get_current_user(
 ) -> CurrentUser:
     """Dependencia FastAPI que devuelve el usuario autenticado.
 
-    En modo `auth_disabled=True` (solo dev/test) devuelve un usuario stub.
+    En modo `auth_disabled=True` (solo ENVIRONMENT=test) devuelve un usuario stub.
     En produccion exige un Bearer token valido emitido por Firebase Auth.
     """
 
@@ -116,6 +116,22 @@ def get_current_user(
             email="dev@crowgest.local",
             name="Dev User",
             permissions=("*",),
+        )
+
+    token = None
+    if credentials is not None and credentials.scheme.lower() == "bearer":
+        token = credentials.credentials
+    if (
+        token
+        and settings.demo_access_token
+        and token == settings.demo_access_token
+        and settings.environment in ("test", "development")
+    ):
+        return CurrentUser(
+            uid="demo-local-user",
+            email="demo@crowgest.local",
+            name="Demo",
+            permissions=permissions_for_role("supervisor"),
         )
 
     if credentials is None or credentials.scheme.lower() != "bearer":

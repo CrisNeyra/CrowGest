@@ -307,4 +307,50 @@ export function useEmitirRemito() {
   });
 }
 
-export { mapPresupuestoFromApi, mapPedidoFromApi, mapRemitoFromApi };
+export async function fetchMostrador() {
+  const rows = await apiGet('/api/v1/ventas/mostrador');
+  return rows.map((row) => ({
+    id: row.id,
+    numero: row.numero,
+    clienteId: row.cliente_id,
+    total: Number(row.total ?? 0),
+    items: (row.items || []).map((item) => ({
+      productoId: item.producto_id || item.productoId,
+      cantidad: Number(item.cantidad ?? 0),
+      precioUnitario: Number(item.precio_unitario ?? item.precioUnitario ?? 0),
+      subtotal: Number(item.subtotal ?? 0),
+      nombre: item.nombre || '',
+    })),
+    pedidoId: row.pedido_id,
+    remitoId: row.remito_id,
+    estado: row.estado,
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function createMostradorApi(venta) {
+  const row = await apiPost('/api/v1/ventas/mostrador', {
+    cliente_id: venta.clienteId,
+    items: mapItemsToApi(venta.items),
+    observaciones: venta.observaciones || null,
+  });
+  return {
+    id: row.id,
+    numero: row.numero,
+    clienteId: row.cliente_id,
+    total: Number(row.total ?? 0),
+    items: (row.items || venta.items || []).map((item) => ({
+      productoId: item.producto_id || item.productoId,
+      cantidad: Number(item.cantidad ?? 0),
+      precioUnitario: Number(item.precio_unitario ?? item.precioUnitario ?? 0),
+      subtotal: Number(item.subtotal ?? 0),
+      nombre: item.nombre || '',
+    })),
+    pedidoId: row.pedido_id,
+    remitoId: row.remito_id,
+    estado: row.estado,
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  };
+}

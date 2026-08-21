@@ -42,6 +42,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 def init_db_tables() -> None:
     """Crea tablas si no existen (tests / E2E con SQLite en memoria)."""
 
+    import app.modules.contabilidad.models
     import app.modules.ctacte.models
     import app.modules.compras.models
     import app.modules.inventario.models

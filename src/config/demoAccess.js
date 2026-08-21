@@ -1,11 +1,12 @@
 /** Demo solo con flag explícito. La clave no se hardcodea: viene de VITE_DEMO_PASSWORD. */
 export const isDemoAccessEnabled = () =>
-  import.meta.env.VITE_ENABLE_DEMO_ACCESS === 'true';
+  import.meta.env.PROD !== true && import.meta.env.VITE_ENABLE_DEMO_ACCESS === 'true';
 
 export const DEMO_ACCESS = {
   email: import.meta.env.VITE_DEMO_EMAIL || 'demo@crowgest.local',
   password: import.meta.env.VITE_DEMO_PASSWORD || '',
-  role: 'admin',
+  token: import.meta.env.VITE_DEMO_TOKEN || 'crowgest-demo-dev',
+  role: 'supervisor',
 };
 
 export const isDemoUser = (email) =>
