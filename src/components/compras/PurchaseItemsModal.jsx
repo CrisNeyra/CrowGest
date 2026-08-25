@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, ShoppingCart, Trash2, X, Minus } from 'lucide-react';
+import { totalesCompra } from '../../utils/iva';
 
 export default function PurchaseItemsModal({
   isOpen,
@@ -68,7 +69,9 @@ export default function PurchaseItemsModal({
     }
   };
 
-  const calcularTotal = () => carrito.reduce((total, item) => total + item.precio * item.cantidad, 0);
+  const totales = totalesCompra(
+    carrito.map((item) => ({ precioUnitario: item.precio, cantidad: item.cantidad }))
+  );
 
   const handleSubmit = async () => {
     if (!selectedProveedor || carrito.length === 0) return;
@@ -85,7 +88,9 @@ export default function PurchaseItemsModal({
           precioUnitario: item.precio,
           subtotal: item.precio * item.cantidad,
         })),
-        total: calcularTotal(),
+        neto: totales.neto,
+        iva: totales.iva,
+        total: totales.total,
       });
       onClose();
     } finally {
@@ -178,7 +183,7 @@ export default function PurchaseItemsModal({
                       <div className="flex items-center justify-between">
                         <div>
                           <p className="font-medium text-pastel-ink dark:text-slate-100">{producto.nombre}</p>
-                          <p className="text-xs text-pastel-muted">Costo ref.</p>
+                          <p className="text-xs text-pastel-muted">Costo neto</p>
                         </div>
                         <p className="font-semibold">
                           ${(producto.costo ?? producto.precio ?? 0).toLocaleString()}
@@ -244,9 +249,19 @@ export default function PurchaseItemsModal({
                 </div>
 
                 <div className="border-t border-edge-light pt-4 dark:border-slate-700">
-                  <div className="mb-4 flex justify-between">
-                    <span className="text-pastel-muted">Total</span>
-                    <span className="text-2xl font-bold">${calcularTotal().toLocaleString()}</span>
+                  <div className="mb-4 space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-pastel-muted">Neto</span>
+                      <span>${totales.neto.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-pastel-muted">IVA 21%</span>
+                      <span>${totales.iva.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-pastel-muted">Total</span>
+                      <span className="text-2xl font-bold">${totales.total.toLocaleString()}</span>
+                    </div>
                   </div>
                   <button
                     type="button"

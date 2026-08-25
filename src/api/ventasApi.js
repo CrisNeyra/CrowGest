@@ -115,6 +115,7 @@ function mapRemitoFromApi(row) {
     id: row.id,
     numero: row.numero,
     pedidoId: row.pedido_id,
+    pedidoIds: row.pedido_ids || (row.pedido_id ? [row.pedido_id] : []),
     pedidoNumero: row.pedido_numero,
     clienteId: row.cliente_id,
     total: Number(row.total ?? 0),
@@ -233,14 +234,19 @@ export async function cancelarPedidoApi(id) {
   return mapPedidoFromApi(row);
 }
 
-export async function emitirRemitoApi(pedido, observaciones = '') {
+export async function emitirRemitoApi(pedidosInput, observaciones = '', extras = {}) {
+  const pedidos = Array.isArray(pedidosInput) ? pedidosInput : [pedidosInput];
+  const items = pedidos.flatMap((p) => p.items || []);
+  const total = pedidos.reduce((acc, p) => acc + Number(p.total || 0), 0);
   const row = await apiPost('/api/v1/ventas/remitos', {
-    pedido_id: pedido.id,
-    pedido_numero: pedido.numero,
-    cliente_id: pedido.clienteId,
-    items: mapItemsToApi(pedido.items),
-    total: String(pedido.total ?? 0),
-    observaciones: observaciones.trim() || null,
+    pedido_id: pedidos[0].id,
+    pedido_ids: pedidos.map((p) => p.id),
+    pedido_numero: pedidos.map((p) => p.numero).join(', '),
+    cliente_id: extras.clienteId || pedidos[0].clienteId,
+    items: mapItemsToApi(items),
+    total: String(total),
+    observaciones: (observaciones || '').trim() || null,
+    fecha: extras.fecha || null,
   });
   return mapRemitoFromApi(row);
 }

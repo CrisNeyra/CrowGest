@@ -141,3 +141,53 @@ def test_remito_sin_stock(client: TestClient, cliente_id: str, producto_id: str)
         },
     )
     assert rem.status_code == 400
+
+
+def test_presupuesto_aplica_bonificacion_al_total(
+    client: TestClient, cliente_id: str, producto_id: str
+) -> None:
+    pres = client.post(
+        "/api/v1/ventas/presupuestos",
+        json={
+            "cliente_id": cliente_id,
+            "items": [_linea(producto_id)],
+            "metadata": {
+                "descuentoBonificacion": "20",
+                "descuentoCondicion": "0",
+                "recargoCondicion": "0",
+            },
+        },
+    )
+    assert pres.status_code == 201
+    assert Decimal(pres.json()["total"]) == Decimal("180")
+
+
+def test_remito_multi_pedido(client: TestClient, cliente_id: str, producto_id: str) -> None:
+    ped1 = client.post(
+        "/api/v1/ventas/pedidos",
+        json={"cliente_id": cliente_id, "items": [_linea(producto_id)]},
+    ).json()
+    ped2 = client.post(
+        "/api/v1/ventas/pedidos",
+        json={"cliente_id": cliente_id, "items": [_linea(producto_id)]},
+    ).json()
+    client.post(f"/api/v1/ventas/pedidos/{ped1['id']}/autorizar", json={})
+    client.post(f"/api/v1/ventas/pedidos/{ped2['id']}/autorizar", json={})
+
+    rem = client.post(
+        "/api/v1/ventas/remitos",
+        json={
+            "pedido_ids": [ped1["id"], ped2["id"]],
+            "cliente_id": cliente_id,
+            "items": [_linea(producto_id), _linea(producto_id)],
+            "total": "400",
+        },
+    )
+    assert rem.status_code == 201
+    body = rem.json()
+    assert body["pedido_ids"] == [ped1["id"], ped2["id"]]
+
+    prod = client.get("/api/v1/maestros/productos")
+    producto = next(p for p in prod.json() if p["id"] == producto_id)
+    assert producto["stock"] == 16
+

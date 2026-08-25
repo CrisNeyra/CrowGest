@@ -10,6 +10,7 @@ import {
   query,
   orderBy,
   limit as limitFn,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from './AuthContext';
@@ -184,6 +185,7 @@ export function DataProvider({ children }) {
     if (isApiDataSource()) {
       const created = await createClienteApi({
         nombre: cliente.nombre,
+        cuit: cliente.cuit || null,
         email: cliente.email || null,
         telefono: cliente.telefono || null,
         direccion: cliente.direccion || null,
@@ -703,34 +705,70 @@ export function DataProvider({ children }) {
     }
   };
 
+  const nextSequenceNumero = async (kind, prefix) => {
+    const ref = doc(db, 'sequences', kind);
+    const value = await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(ref);
+      const last = snap.exists() ? Number(snap.data().lastValue) || 0 : 0;
+      const next = last + 1;
+      transaction.set(ref, { lastValue: next });
+      return next;
+    });
+    return `${prefix}-${String(value).padStart(6, '0')}`;
+  };
+
   // ================= REMITOS =================
-  const emitirRemito = async (pedidoId, observaciones = '') => {
+  const emitirRemito = async (pedidoIdOrIds, observaciones = '', extras = {}) => {
     assertPermission(getActivePermissions(), 'orders:dispatch');
-    const pedido = data.pedidos.find((p) => p.id === pedidoId);
-    if (!pedido) {
+    const pedidoIds = Array.isArray(pedidoIdOrIds) ? pedidoIdOrIds : [pedidoIdOrIds];
+    const pedidosSel = pedidoIds.map((id) => data.pedidos.find((p) => p.id === id)).filter(Boolean);
+    if (pedidosSel.length === 0) {
       throw new Error('Pedido no encontrado');
     }
-    if (!['authorized', 'invoiced'].includes(pedido.estado)) {
-      throw new Error('Solo pedidos autorizados o facturados pueden emitir remito');
+    const clienteId = extras.clienteId || pedidosSel[0].clienteId;
+    if (pedidosSel.some((p) => p.clienteId !== clienteId)) {
+      throw new Error('Todos los pedidos deben ser del mismo cliente');
     }
-    if (pedido.remitoId) {
-      throw new Error('Este pedido ya tiene un remito emitido');
+    for (const pedido of pedidosSel) {
+      if (!['authorized', 'invoiced'].includes(pedido.estado)) {
+        throw new Error('Solo pedidos autorizados o facturados pueden emitir remito');
+      }
+      if (pedido.remitoId) {
+        throw new Error(`El pedido ${pedido.numero} ya tiene un remito emitido`);
+      }
     }
 
-    validarStockItems(pedido.items);
+    const items = pedidosSel.flatMap((p) => p.items || []);
+    const qtyByProduct = {};
+    items.forEach((item) => {
+      qtyByProduct[item.productoId] = (qtyByProduct[item.productoId] || 0) + Number(item.cantidad || 0);
+    });
+    for (const [productoId, cantidad] of Object.entries(qtyByProduct)) {
+      const producto = data.productos.find((p) => p.id === productoId);
+      if (!producto) {
+        throw new Error('Hay productos que ya no existen en el catálogo');
+      }
+      if (producto.stock < cantidad) {
+        throw new Error(`Stock insuficiente para ${producto.nombre} (disponible: ${producto.stock})`);
+      }
+    }
+
+    const total = pedidosSel.reduce((acc, p) => acc + Number(p.total || 0), 0);
+    const fecha = extras.fecha ? new Date(extras.fecha).toISOString() : new Date().toISOString();
 
     if (isApiDataSource()) {
-      const remito = await emitirRemitoApi(pedido, observaciones);
+      const remito = await emitirRemitoApi(pedidosSel, observaciones, { clienteId, fecha });
       const productosActualizados = await fetchProductos();
       const movimientos = await fetchMovimientos();
+      const remitoId = remito.id;
       setData((prev) => ({
         ...prev,
         remitos: [...prev.remitos, remito],
         pedidos: prev.pedidos.map((p) =>
-          p.id === pedidoId
+          pedidoIds.includes(p.id)
             ? {
                 ...p,
-                remitoId: remito.id,
+                remitoId,
                 remitoNumero: remito.numero,
                 fechaRemito: remito.fecha,
               }
@@ -744,29 +782,30 @@ export function DataProvider({ children }) {
 
     const batch = writeBatch(db);
     const remitoRef = doc(collection(db, 'remitos'));
-    const numero = `REM-${String(data.remitos.length + 1).padStart(6, '0')}`;
-    const fecha = new Date().toISOString();
+    const numero = await nextSequenceNumero('REM', 'REM');
+    const pedidoNumero = pedidosSel.map((p) => p.numero).join(', ');
 
     const newRemito = {
-      pedidoId: pedido.id,
-      pedidoNumero: pedido.numero,
-      presupuestoNumero: pedido.presupuestoNumero || null,
-      clienteId: pedido.clienteId,
-      items: pedido.items,
-      total: pedido.total,
+      pedidoId: pedidosSel[0].id,
+      pedidoIds,
+      pedidoNumero,
+      presupuestoNumero: pedidosSel[0].presupuestoNumero || null,
+      clienteId,
+      items,
+      total,
       observaciones: observaciones.trim(),
       numero,
       fecha,
       estado: 'emitido',
-      facturaIds: pedido.facturaId ? [pedido.facturaId] : [],
+      facturaIds: pedidosSel.filter((p) => p.facturaId).map((p) => p.facturaId),
     };
     batch.set(remitoRef, newRemito);
 
-    pedido.items.forEach((item) => {
-      const producto = data.productos.find((p) => p.id === item.productoId);
+    Object.entries(qtyByProduct).forEach(([productoId, cantidad]) => {
+      const producto = data.productos.find((p) => p.id === productoId);
       if (producto) {
-        batch.update(doc(db, 'productos', item.productoId), {
-          stock: Math.max(0, producto.stock - item.cantidad),
+        batch.update(doc(db, 'productos', productoId), {
+          stock: Math.max(0, producto.stock - cantidad),
         });
       }
     });
@@ -774,37 +813,38 @@ export function DataProvider({ children }) {
     const movRef = doc(collection(db, 'movimientos'));
     batch.set(movRef, {
       tipo: 'remito',
-      descripcion: `Remito ${numero} — Pedido ${pedido.numero}`,
-      monto: pedido.total,
+      descripcion: `Remito ${numero} — Pedidos ${pedidoNumero}`,
+      monto: total,
       referencia: remitoRef.id,
-      pedidoId: pedido.id,
+      pedidoId: pedidosSel[0].id,
       fecha,
     });
 
-    batch.update(doc(db, 'pedidos', pedidoId), {
-      remitoId: remitoRef.id,
-      remitoNumero: numero,
-      fechaRemito: fecha,
-    });
-
-    if (pedido.facturaId) {
-      batch.update(doc(db, 'facturas', pedido.facturaId), {
+    pedidosSel.forEach((pedido) => {
+      batch.update(doc(db, 'pedidos', pedido.id), {
         remitoId: remitoRef.id,
         remitoNumero: numero,
+        fechaRemito: fecha,
       });
-    }
+      if (pedido.facturaId) {
+        batch.update(doc(db, 'facturas', pedido.facturaId), {
+          remitoId: remitoRef.id,
+          remitoNumero: numero,
+        });
+      }
+    });
 
     auditInBatch(batch, {
       action: 'remitos.emit',
       entity: 'remitos',
       entityId: remitoRef.id,
       entityLabel: numero,
-      amount: pedido.total || 0,
-      metadata: { pedidoId: pedido.id, clienteId: pedido.clienteId },
+      amount: total || 0,
+      metadata: { pedidoIds, clienteId },
     });
 
     await batch.commit();
-    return { remitoId: remitoRef.id, numero };
+    return { remitoId: remitoRef.id, numero, id: remitoRef.id };
   };
 
   const anularRemito = async (remitoId) => {
@@ -831,13 +871,18 @@ export function DataProvider({ children }) {
       fechaAnulacion: fecha,
     });
 
-    if (remito.pedidoId) {
-      batch.update(doc(db, 'pedidos', remito.pedidoId), {
+    const pedidoIdsAnular = remito.pedidoIds?.length
+      ? remito.pedidoIds
+      : remito.pedidoId
+        ? [remito.pedidoId]
+        : [];
+    pedidoIdsAnular.forEach((id) => {
+      batch.update(doc(db, 'pedidos', id), {
         remitoId: null,
         remitoNumero: null,
         fechaRemito: null,
       });
-    }
+    });
 
     data.facturas
       .filter((f) => f.remitoId === remitoId)
@@ -1032,12 +1077,15 @@ export function DataProvider({ children }) {
   // ================= COMPRAS =================
   const addOrdenCompra = async (orden) => {
     assertPermission(getActivePermissions(), 'purchases:create');
+    const numero = await nextSequenceNumero('OC', 'OC');
     const newOrden = {
       proveedorId: orden.proveedorId,
       items: orden.items,
+      neto: orden.neto ?? orden.total,
+      iva: orden.iva ?? 0,
       total: orden.total,
       observaciones: orden.observaciones || '',
-      numero: `OC-${String(data.ordenesCompra.length + 1).padStart(6, '0')}`,
+      numero,
       fecha: new Date().toISOString(),
       estado: 'pending',
       recepciones: [],

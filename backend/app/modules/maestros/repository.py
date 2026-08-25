@@ -20,6 +20,9 @@ class MaestrosRepository:
     def get_customer(self, customer_id: str) -> Customer | None:
         return self._db.get(Customer, customer_id)
 
+    def get_customer_by_cuit(self, cuit: str) -> Customer | None:
+        return self._db.scalar(select(Customer).where(Customer.cuit == cuit))
+
     def add_customer(self, customer: Customer) -> Customer:
         self._db.add(customer)
         return customer
@@ -49,6 +52,9 @@ class MaestrosRepository:
 
     def get_supplier(self, supplier_id: str) -> Supplier | None:
         return self._db.get(Supplier, supplier_id)
+
+    def get_supplier_by_cuit(self, cuit: str) -> Supplier | None:
+        return self._db.scalar(select(Supplier).where(Supplier.cuit == cuit))
 
     def add_supplier(self, supplier: Supplier) -> Supplier:
         self._db.add(supplier)

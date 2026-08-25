@@ -45,7 +45,9 @@ export default function Remitos() {
   const [filtroLista, setFiltroLista] = useState('emitidos');
   const [processingId, setProcessingId] = useState(null);
   const [showEmitModal, setShowEmitModal] = useState(false);
-  const [selectedPedido, setSelectedPedido] = useState('');
+  const [selectedClienteRemito, setSelectedClienteRemito] = useState('');
+  const [selectedPedidoIds, setSelectedPedidoIds] = useState([]);
+  const [fechaRemito, setFechaRemito] = useState(() => new Date().toISOString().slice(0, 10));
   const [observaciones, setObservaciones] = useState('');
   const [showVincularModal, setShowVincularModal] = useState(false);
   const [selectedRemito, setSelectedRemito] = useState(null);
@@ -84,14 +86,24 @@ export default function Remitos() {
       .sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
   }, [remitos, clientes, searchTerm, filtroLista]);
 
+  const pedidosDelCliente = useMemo(
+    () =>
+      pedidosSinRemito.filter((p) => !selectedClienteRemito || p.clienteId === selectedClienteRemito),
+    [pedidosSinRemito, selectedClienteRemito]
+  );
+
   const handleEmitirDesdeModal = async () => {
-    if (!selectedPedido) return;
-    setProcessingId(selectedPedido);
+    if (!selectedClienteRemito || selectedPedidoIds.length === 0) return;
+    setProcessingId('nuevo');
     try {
-      const result = await emitirRemito(selectedPedido, observaciones);
+      const result = await emitirRemito(selectedPedidoIds, observaciones, {
+        clienteId: selectedClienteRemito,
+        fecha: fechaRemito,
+      });
       toast.success(`Remito ${result.numero} emitido — stock descontado`);
       setShowEmitModal(false);
-      setSelectedPedido('');
+      setSelectedPedidoIds([]);
+      setSelectedClienteRemito('');
       setObservaciones('');
     } catch (error) {
       console.error(error);
@@ -221,7 +233,7 @@ export default function Remitos() {
     doc.text('REMITO', 14, 20);
     doc.setFontSize(10);
     doc.text(`Nº: ${remito.numero}`, 14, 28);
-    doc.text(`Pedido: ${remito.pedidoNumero}`, 14, 34);
+    doc.text(`Pedidos: ${remito.pedidoNumero || (remito.pedidoIds || []).join(', ')}`, 14, 34);
     doc.text(`Fecha: ${new Date(remito.fecha).toLocaleDateString('es-AR')}`, 14, 40);
     doc.text(`Cliente: ${cliente?.nombre || '-'}`, 14, 46);
 
@@ -259,12 +271,15 @@ export default function Remitos() {
             </div>
             <button
               type="button"
-              onClick={() => setShowEmitModal(true)}
+            onClick={() => {
+              setFechaRemito(new Date().toISOString().slice(0, 10));
+              setShowEmitModal(true);
+            }}
               disabled={pedidosSinRemito.length === 0}
               className="btn-primary"
             >
               <PackageOpen size={18} />
-              Emitir remito
+              Nuevo remito
             </button>
           </div>
 
@@ -481,29 +496,66 @@ export default function Remitos() {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-xl font-bold text-pastel-ink dark:text-slate-100">Emitir remito</h2>
+                <h2 className="text-xl font-bold text-pastel-ink dark:text-slate-100">Nuevo remito</h2>
                 <button type="button" onClick={() => setShowEmitModal(false)} className="p-2 text-pastel-muted">
                   <X size={20} />
                 </button>
               </div>
               <div className="space-y-4">
                 <div>
-                  <label className="label">Pedido</label>
+                  <label className="label">Fecha</label>
+                  <input
+                    type="date"
+                    value={fechaRemito}
+                    onChange={(e) => setFechaRemito(e.target.value)}
+                    className="input-field"
+                  />
+                </div>
+                <div>
+                  <label className="label">Número de remito</label>
+                  <input className="input-field bg-pastel-mist" value="Se asigna al confirmar (REM-######)" disabled />
+                </div>
+                <div>
+                  <label className="label">Cliente</label>
                   <select
-                    value={selectedPedido}
-                    onChange={(e) => setSelectedPedido(e.target.value)}
+                    value={selectedClienteRemito}
+                    onChange={(e) => {
+                      setSelectedClienteRemito(e.target.value);
+                      setSelectedPedidoIds([]);
+                    }}
                     className="select-field"
                   >
-                    <option value="">Seleccionar pedido</option>
-                    {pedidosSinRemito.map((p) => {
-                      const cliente = clientes.find((c) => c.id === p.clienteId);
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.numero} — {cliente?.nombre} (${p.total.toLocaleString()})
+                    <option value="">Seleccionar cliente</option>
+                    {clientes
+                      .filter((c) => pedidosSinRemito.some((p) => p.clienteId === c.id))
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre}
                         </option>
-                      );
-                    })}
+                      ))}
                   </select>
+                </div>
+                <div>
+                  <label className="label">Vincular pedidos</label>
+                  <div className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-edge-light p-2 dark:border-slate-700">
+                    {pedidosDelCliente.map((p) => (
+                      <label key={p.id} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={selectedPedidoIds.includes(p.id)}
+                          onChange={(e) => {
+                            setSelectedPedidoIds((prev) =>
+                              e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id)
+                            );
+                          }}
+                        />
+                        {p.numero} (${p.total.toLocaleString()})
+                      </label>
+                    ))}
+                    {selectedClienteRemito && pedidosDelCliente.length === 0 && (
+                      <p className="text-xs text-pastel-muted">No hay pedidos pendientes de remito</p>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <label className="label">Observaciones (opcional)</label>
@@ -516,12 +568,12 @@ export default function Remitos() {
                   />
                 </div>
                 <p className="text-sm text-amber-700 dark:text-amber-400">
-                  Al confirmar se descontará el stock de todos los ítems del pedido.
+                  Al confirmar se descontará el stock de todos los ítems de los pedidos seleccionados.
                 </p>
                 <button
                   type="button"
                   onClick={handleEmitirDesdeModal}
-                  disabled={!selectedPedido || processingId}
+                  disabled={!selectedClienteRemito || selectedPedidoIds.length === 0 || processingId}
                   className="btn-primary w-full"
                 >
                   Confirmar emisión

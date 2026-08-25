@@ -24,6 +24,8 @@ class OrdenCompra(Base):
     proveedor_id: Mapped[str] = mapped_column(String(128), index=True)
     proveedor_nombre: Mapped[str | None] = mapped_column(String(255), nullable=True)
     estado: Mapped[str] = mapped_column(String(24), default="pending")
+    neto: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    iva: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
     total: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     items: Mapped[list[dict[str, Any]]] = mapped_column(JsonType)
     observaciones: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, ShoppingCart, Trash2, X, Minus } from 'lucide-react';
+import { bonificacionesAplicables, descuentoBonificacion } from '../../utils/bonificaciones';
 
 export default function DocumentItemsModal({
   isOpen,
@@ -39,7 +40,12 @@ export default function DocumentItemsModal({
 
   const vendedoresActivos = vendedores.filter((v) => v.activo !== false);
   const condicionesActivas = condicionesVenta.filter((c) => c.activo !== false);
-  const bonificacionesActivas = bonificaciones.filter((b) => b.activo !== false);
+  const productoIdsCarrito = carrito.map((item) => item.productoId);
+  const bonificacionesActivas = bonificacionesAplicables({
+    bonificaciones,
+    clienteId: selectedCliente,
+    productoIds: productoIdsCarrito,
+  });
 
   const filteredProductos = productos.filter(
     (p) =>
@@ -87,12 +93,12 @@ export default function DocumentItemsModal({
     subtotalBruto * ((condicionVenta?.descuentoPorcentaje || 0) / 100);
   const recargoCondicion = subtotalBruto * ((condicionVenta?.recargoPorcentaje || 0) / 100);
   const baseConCondicion = subtotalBruto - descuentoCondicion + recargoCondicion;
-  const descuentoBonificacion = bonificacion
-    ? bonificacion.tipo === 'monto_fijo'
-      ? Math.min(baseConCondicion, bonificacion.valor || 0)
-      : baseConCondicion * ((bonificacion.valor || 0) / 100)
-    : 0;
-  const totalDocumento = Math.max(0, baseConCondicion - descuentoBonificacion);
+  const descuentoBonificacionMonto = descuentoBonificacion({
+    bonificacion,
+    base: baseConCondicion,
+    items: carrito,
+  });
+  const totalDocumento = Math.max(0, baseConCondicion - descuentoBonificacionMonto);
 
   const handleSubmit = async () => {
     if (!selectedCliente || carrito.length === 0) return;
@@ -121,7 +127,7 @@ export default function DocumentItemsModal({
         subtotalBruto,
         descuentoCondicion,
         recargoCondicion,
-        descuentoBonificacion,
+        descuentoBonificacion: descuentoBonificacionMonto,
         total: totalDocumento,
       });
       onClose();
@@ -350,10 +356,10 @@ export default function DocumentItemsModal({
                         <span>+${recargoCondicion.toLocaleString()}</span>
                       </div>
                     )}
-                    {descuentoBonificacion > 0 && (
+                    {descuentoBonificacionMonto > 0 && (
                       <div className="flex items-center justify-between text-emerald-600">
                         <span>Bonificación</span>
-                        <span>-${descuentoBonificacion.toLocaleString()}</span>
+                        <span>-${descuentoBonificacionMonto.toLocaleString()}</span>
                       </div>
                     )}
                     <div className="flex items-center justify-between border-t border-edge-light pt-2 dark:border-slate-700">

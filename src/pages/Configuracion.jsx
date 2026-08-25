@@ -6,6 +6,7 @@ import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
 import { useConfirm } from '../components/ui/ConfirmDialog';
+import { DATA_SOURCE } from '../config/dataSource';
 import { cargarDemoRepuestos } from '../utils/seedDemoRepuestos';
 
 export default function Configuracion() {
@@ -92,6 +93,26 @@ export default function Configuracion() {
                 />
               </div>
             </div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-2xl border border-edge-light bg-white/70 p-6 shadow-sm backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900"
+          >
+            <div className="flex items-center gap-3 mb-3">
+              <div className="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-500/20">
+                <Database size={20} className="text-emerald-600 dark:text-emerald-300" />
+              </div>
+              <h3 className="text-lg font-semibold text-pastel-ink dark:text-slate-100">Fuente de datos</h3>
+            </div>
+            <p className="text-sm text-pastel-muted dark:text-slate-400">
+              Modo actual:{' '}
+              <span className="font-semibold text-pastel-ink dark:text-slate-100">{DATA_SOURCE}</span>
+              {DATA_SOURCE === 'api'
+                ? ' — maestros y ventas operativas van a PostgreSQL vía FastAPI. Órdenes de compra y bonificaciones siguen en Firestore.'
+                : ' — la operación vive en Firestore (Firebase). PostgreSQL entra si VITE_DATA_SOURCE=api y Docker/backend están levantados.'}
+            </p>
           </motion.div>
 
           <motion.div

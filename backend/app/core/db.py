@@ -43,6 +43,7 @@ def init_db_tables() -> None:
     """Crea tablas si no existen (tests / E2E con SQLite en memoria)."""
 
     import app.modules.compras.models  # noqa: F401
+    import app.core.sequence_model  # noqa: F401
     import app.modules.inventario.models  # noqa: F401
     import app.modules.maestros.models  # noqa: F401
     import app.modules.tesoreria.models  # noqa: F401

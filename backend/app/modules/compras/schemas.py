@@ -32,6 +32,8 @@ class OrdenCompraReadSchema(BaseModel):
     proveedor_id: str
     proveedor_nombre: str | None
     estado: str
+    neto: Decimal | None = None
+    iva: Decimal | None = None
     total: Decimal
     items: list[dict[str, Any]]
     observaciones: str | None

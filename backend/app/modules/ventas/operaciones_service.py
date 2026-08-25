@@ -6,11 +6,12 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.exceptions import bad_request, conflict, not_found
+from app.core.sequence_model import next_document_numero
 from app.modules.inventario.service import InventarioService
 from app.modules.ventas.models import Remito
 from app.modules.ventas.operaciones_models import Pedido, Presupuesto
@@ -32,12 +33,23 @@ class VentasOperacionesService:
         self._repo = VentasRepository(db)
         self._inventario = InventarioService(db)
 
-    def _next_numero(self, model: type, prefix: str) -> str:
-        count = self._db.scalar(select(func.count()).select_from(model)) or 0
-        return f"{prefix}-{int(count) + 1:06d}"
+    def _next_numero(self, kind: str, prefix: str) -> str:
+        return next_document_numero(self._db, kind, prefix)
 
     def _sum_items(self, items: list[DocumentoLineaSchema]) -> Decimal:
         return sum((Decimal(str(i.subtotal)) for i in items), Decimal("0"))
+
+    def _document_total(
+        self, items: list[DocumentoLineaSchema], metadata: dict[str, object] | None
+    ) -> Decimal:
+        bruto = self._sum_items(items)
+        if not metadata:
+            return bruto
+        desc_cond = Decimal(str(metadata.get("descuentoCondicion") or 0))
+        recargo = Decimal(str(metadata.get("recargoCondicion") or 0))
+        desc_bon = Decimal(str(metadata.get("descuentoBonificacion") or 0))
+        total = bruto - desc_cond + recargo - desc_bon
+        return total if total > 0 else Decimal("0")
 
     def _items_to_json(self, items: list[DocumentoLineaSchema]) -> list[dict[str, object]]:
         return [i.model_dump(mode="json") for i in items]
@@ -48,12 +60,14 @@ class VentasOperacionesService:
             numero=remito.numero,
             pedido_id=remito.pedido_id,
             pedido_numero=remito.pedido_numero,
+            pedido_ids=remito.pedido_ids,
             cliente_id=remito.cliente_id,
             total=remito.total,
             items=remito.items,
             observaciones=remito.observaciones,
             estado=remito.estado,
             stock_revertido=remito.stock_revertido,
+            fecha_emision=remito.fecha_emision,
             created_at=remito.created_at,
         )
 
@@ -64,11 +78,11 @@ class VentasOperacionesService:
     def create_presupuesto(self, data: PresupuestoCreateSchema) -> PresupuestoReadSchema:
         presupuesto = Presupuesto(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Presupuesto, "PRE"),
+            numero=self._next_numero("PRE", "PRE"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             estado="vigente",
-            total=self._sum_items(data.items),
+            total=self._document_total(data.items, data.metadata),
             items=self._items_to_json(data.items),
             observaciones=data.observaciones,
             metadata_=data.metadata,
@@ -100,7 +114,7 @@ class VentasOperacionesService:
 
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Pedido, "PED"),
+            numero=self._next_numero("PED", "PED"),
             cliente_id=presupuesto.cliente_id,
             cliente_nombre=presupuesto.cliente_nombre,
             presupuesto_id=presupuesto.id,
@@ -132,13 +146,13 @@ class VentasOperacionesService:
     def create_pedido(self, data: PedidoCreateSchema) -> PedidoReadSchema:
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(Pedido, "PED"),
+            numero=self._next_numero("PED", "PED"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             presupuesto_id=data.presupuesto_id,
             presupuesto_numero=data.presupuesto_numero,
             estado="pending",
-            total=self._sum_items(data.items),
+            total=self._document_total(data.items, data.metadata),
             items=self._items_to_json(data.items),
             observaciones=data.observaciones,
             metadata_=data.metadata,
@@ -190,23 +204,38 @@ class VentasOperacionesService:
         return [self._remito_to_read(r) for r in rows]
 
     def create_remito(self, data: RemitoCreateSchema, user: CurrentUser) -> RemitoReadSchema:
-        pedido = self._db.get(Pedido, data.pedido_id)
-        if pedido is None:
-            raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
-        if pedido.estado not in ("authorized", "invoiced"):
-            raise conflict("El pedido debe estar autorizado", "ORDER_NOT_AUTHORIZED")
-        if pedido.remito_id:
-            raise conflict("Este pedido ya tiene un remito emitido", "REMITO_EXISTS")
+        pedido_ids: list[str] = list(data.pedido_ids)
+        if data.pedido_id and data.pedido_id not in pedido_ids:
+            pedido_ids.insert(0, data.pedido_id)
+        if not pedido_ids:
+            raise bad_request("Debe vincular al menos un pedido", "REMITO_SIN_PEDIDOS")
 
+        pedidos: list[Pedido] = []
+        for pid in pedido_ids:
+            pedido = self._db.get(Pedido, pid)
+            if pedido is None:
+                raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
+            if pedido.estado not in ("authorized", "invoiced"):
+                raise conflict("El pedido debe estar autorizado", "ORDER_NOT_AUTHORIZED")
+            if pedido.remito_id:
+                raise conflict("Este pedido ya tiene un remito emitido", "REMITO_EXISTS")
+            if pedido.cliente_id != data.cliente_id:
+                raise conflict("Todos los pedidos deben ser del mismo cliente", "REMITO_CLIENTE_MISMATCH")
+            pedidos.append(pedido)
+
+        fecha = data.fecha or datetime.now(UTC)
+        numeros = ", ".join(p.numero for p in pedidos)
         remito = Remito(
             id=uuid.uuid4(),
-            numero=self._next_numero(Remito, "REM"),
-            pedido_id=data.pedido_id,
-            pedido_numero=data.pedido_numero,
+            numero=self._next_numero("REM", "REM"),
+            pedido_id=pedidos[0].id,
+            pedido_numero=numeros,
+            pedido_ids=pedido_ids,
             cliente_id=data.cliente_id,
             total=data.total,
             items=self._items_to_json(data.items),
             observaciones=data.observaciones,
+            fecha_emision=fecha,
         )
         self._db.add(remito)
 
@@ -221,7 +250,8 @@ class VentasOperacionesService:
             commit=False,
         )
 
-        pedido.remito_id = str(remito.id)
+        for pedido in pedidos:
+            pedido.remito_id = str(remito.id)
 
         self._repo.add_audit(
             user_id=user.uid,

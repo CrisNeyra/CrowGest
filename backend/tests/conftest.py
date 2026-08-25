@@ -27,6 +27,7 @@ def _clear_settings_cache() -> Iterator[None]:
 @pytest.fixture()
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
+    import app.core.sequence_model  # noqa: F401
     import app.modules.compras.models  # noqa: F401
     import app.modules.inventario.models  # noqa: F401
     import app.modules.maestros.models  # noqa: F401

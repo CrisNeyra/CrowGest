@@ -130,6 +130,8 @@ export const MAESTROS = {
       tipo: 'porcentaje',
       valor: '',
       aplicaA: 'general',
+      aplicaClienteId: '',
+      aplicaProductoId: '',
       activo: true,
     },
   },

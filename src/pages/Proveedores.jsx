@@ -6,6 +6,20 @@ import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
+import { isValidCuit, normalizeCuit } from '../utils/cuit';
+
+const EMPTY_PROVEEDOR = {
+  nombre: '',
+  cuit: '',
+  direccion: '',
+  telefono: '',
+  email: '',
+  contacto: '',
+  banco: '',
+  cbu: '',
+  aliasCbu: '',
+  titularCuenta: '',
+};
 
 export default function Proveedores() {
   const {
@@ -25,30 +39,44 @@ export default function Proveedores() {
   const [selectedProveedor, setSelectedProveedor] = useState(null);
   const [selectedComprobante, setSelectedComprobante] = useState('');
   const [pagoMonto, setPagoMonto] = useState('');
-  const [formData, setFormData] = useState({
-    nombre: '', contacto: '', email: '', telefono: '', direccion: ''
-  });
+  const [formData, setFormData] = useState(EMPTY_PROVEEDOR);
 
-  const filteredProveedores = proveedores.filter(proveedor =>
-    proveedor.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    proveedor.contacto.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredProveedores = proveedores.filter((proveedor) => {
+    const term = searchTerm.toLowerCase();
+    return (
+      (proveedor.nombre || '').toLowerCase().includes(term) ||
+      (proveedor.contacto || '').toLowerCase().includes(term) ||
+      (proveedor.cuit || '').includes(term)
+    );
+  });
 
   const totalDeuda = proveedores.reduce((total, p) => total + (p.saldoPendiente || 0), 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.nombre.trim() || !formData.direccion.trim()) {
+      toast.error('Razón social y dirección son obligatorios');
+      return;
+    }
+    if (formData.cuit && !isValidCuit(formData.cuit)) {
+      toast.error('CUIT inválido');
+      return;
+    }
+    const payload = {
+      ...formData,
+      cuit: formData.cuit ? normalizeCuit(formData.cuit) : '',
+    };
     try {
       if (editingProveedor) {
-        await updateProveedor(editingProveedor.id, formData);
+        await updateProveedor(editingProveedor.id, payload);
         toast.success('Proveedor actualizado correctamente');
       } else {
-        await addProveedor(formData);
+        await addProveedor(payload);
         toast.success('Proveedor creado correctamente');
       }
       setShowModal(false);
       setEditingProveedor(null);
-      setFormData({ nombre: '', contacto: '', email: '', telefono: '', direccion: '' });
+      setFormData(EMPTY_PROVEEDOR);
     } catch (error) {
       console.error(error);
       toast.error('Hubo un error al guardar el proveedor');
@@ -58,11 +86,16 @@ export default function Proveedores() {
   const handleEdit = (proveedor) => {
     setEditingProveedor(proveedor);
     setFormData({
-      nombre: proveedor.nombre,
-      contacto: proveedor.contacto,
-      email: proveedor.email,
-      telefono: proveedor.telefono,
-      direccion: proveedor.direccion
+      nombre: proveedor.nombre || '',
+      cuit: proveedor.cuit || '',
+      direccion: proveedor.direccion || '',
+      telefono: proveedor.telefono || '',
+      email: proveedor.email || '',
+      contacto: proveedor.contacto || '',
+      banco: proveedor.banco || '',
+      cbu: proveedor.cbu || '',
+      aliasCbu: proveedor.aliasCbu || '',
+      titularCuenta: proveedor.titularCuenta || '',
     });
     setShowModal(true);
   };
@@ -129,7 +162,7 @@ export default function Proveedores() {
         </div>
 
         <div className="mb-6">
-          <FilterBar onNew={() => setShowModal(true)} newLabel="Nuevo">
+          <FilterBar onNew={() => { setEditingProveedor(null); setFormData(EMPTY_PROVEEDOR); setShowModal(true); }} newLabel="Nuevo">
             <FilterBar.Group label="Buscar por" className="sm:max-w-md">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-cg-muted" size={18} />
@@ -173,7 +206,9 @@ export default function Proveedores() {
                   </div>
                   <div>
                     <h3 className="font-semibold text-pastel-ink dark:text-slate-100">{proveedor.nombre}</h3>
-                    <p className="text-xs text-pastel-muted dark:text-slate-400">Contacto: {proveedor.contacto}</p>
+                    <p className="text-xs text-pastel-muted dark:text-slate-400">
+                      CUIT: {proveedor.cuit || '-'}
+                    </p>
                   </div>
                 </div>
                 <div className="flex gap-1">
@@ -264,7 +299,7 @@ export default function Proveedores() {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="modal-content max-w-md"
+                className="modal-content max-w-lg"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between mb-6">
@@ -281,7 +316,7 @@ export default function Proveedores() {
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <label className="label">Nombre de la Empresa</label>
+                    <label className="label">Razón social</label>
                     <input
                       type="text"
                       value={formData.nombre}
@@ -291,33 +326,13 @@ export default function Proveedores() {
                     />
                   </div>
                   <div>
-                    <label className="label">Persona de Contacto</label>
+                    <label className="label">CUIT</label>
                     <input
                       type="text"
-                      value={formData.contacto}
-                      onChange={(e) => setFormData({ ...formData, contacto: e.target.value })}
+                      value={formData.cuit}
+                      onChange={(e) => setFormData({ ...formData, cuit: e.target.value })}
                       className="input-field"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Email</label>
-                    <input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="input-field"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Teléfono</label>
-                    <input
-                      type="text"
-                      value={formData.telefono}
-                      onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
-                      className="input-field"
-                      required
+                      placeholder="20-12345678-6"
                     />
                   </div>
                   <div>
@@ -329,6 +344,77 @@ export default function Proveedores() {
                       className="input-field"
                       required
                     />
+                  </div>
+                  <div>
+                    <label className="label">Teléfono (opcional)</label>
+                    <input
+                      type="text"
+                      value={formData.telefono}
+                      onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Correo electrónico (opcional)</label>
+                    <input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Persona de contacto (opcional)</label>
+                    <input
+                      type="text"
+                      value={formData.contacto}
+                      onChange={(e) => setFormData({ ...formData, contacto: e.target.value })}
+                      className="input-field"
+                    />
+                  </div>
+                  <div className="rounded-xl border border-edge-light p-3 dark:border-slate-700">
+                    <p className="mb-3 text-sm font-semibold text-pastel-ink dark:text-slate-100">
+                      Datos bancarios
+                    </p>
+                    <div className="space-y-3">
+                      <div>
+                        <label className="label">Banco</label>
+                        <input
+                          type="text"
+                          value={formData.banco}
+                          onChange={(e) => setFormData({ ...formData, banco: e.target.value })}
+                          className="input-field"
+                        />
+                      </div>
+                      <div>
+                        <label className="label">CBU</label>
+                        <input
+                          type="text"
+                          value={formData.cbu}
+                          onChange={(e) => setFormData({ ...formData, cbu: e.target.value })}
+                          className="input-field"
+                          placeholder="22 dígitos"
+                        />
+                      </div>
+                      <div>
+                        <label className="label">Alias</label>
+                        <input
+                          type="text"
+                          value={formData.aliasCbu}
+                          onChange={(e) => setFormData({ ...formData, aliasCbu: e.target.value })}
+                          className="input-field"
+                        />
+                      </div>
+                      <div>
+                        <label className="label">Titular de la cuenta</label>
+                        <input
+                          type="text"
+                          value={formData.titularCuenta}
+                          onChange={(e) => setFormData({ ...formData, titularCuenta: e.target.value })}
+                          className="input-field"
+                        />
+                      </div>
+                    </div>
                   </div>
                   <div className="flex gap-3 pt-4">
                     <button type="button" onClick={() => setShowModal(false)} className="btn-secondary flex-1">

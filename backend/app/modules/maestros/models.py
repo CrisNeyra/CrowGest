@@ -16,6 +16,7 @@ class Customer(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     nombre: Mapped[str] = mapped_column(String(255), index=True)
+    cuit: Mapped[str | None] = mapped_column(String(13), nullable=True, unique=True, index=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     telefono: Mapped[str | None] = mapped_column(String(64), nullable=True)
     direccion: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -53,10 +54,15 @@ class Supplier(Base):
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     nombre: Mapped[str] = mapped_column(String(255), index=True)
+    cuit: Mapped[str | None] = mapped_column(String(13), nullable=True, unique=True, index=True)
     contacto: Mapped[str | None] = mapped_column(String(255), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     telefono: Mapped[str | None] = mapped_column(String(64), nullable=True)
     direccion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banco: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    cbu: Mapped[str | None] = mapped_column(String(22), nullable=True)
+    alias_cbu: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    titular_cuenta: Mapped[str | None] = mapped_column(String(255), nullable=True)
     saldo: Mapped[Decimal] = mapped_column(Numeric(18, 4), default=Decimal("0"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

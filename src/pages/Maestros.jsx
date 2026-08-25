@@ -320,7 +320,13 @@ export default function Maestros() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                <MaestroForm tab={tab} formData={formData} setFormData={setFormData} />
+                <MaestroForm
+                  tab={tab}
+                  formData={formData}
+                  setFormData={setFormData}
+                  clientes={data.clientes}
+                  productos={data.productos}
+                />
                 <label className="flex items-center gap-2 text-sm text-pastel-muted dark:text-slate-400">
                   <input
                     type="checkbox"
@@ -414,7 +420,7 @@ function MaestroDetails({ tab, item }) {
   );
 }
 
-function MaestroForm({ tab, formData, setFormData }) {
+function MaestroForm({ tab, formData, setFormData, clientes = [], productos = [] }) {
   if (tab === 'vendedores') {
     return (
       <>
@@ -513,6 +519,42 @@ function MaestroForm({ tab, formData, setFormData }) {
           ))}
         </select>
       </div>
+      {formData.aplicaA === 'cliente' && (
+        <div>
+          <label className="label">Cliente</label>
+          <select
+            value={formData.aplicaClienteId || ''}
+            onChange={(e) => setFormData({ ...formData, aplicaClienteId: e.target.value })}
+            className="select-field"
+            required
+          >
+            <option value="">Seleccionar cliente</option>
+            {clientes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {formData.aplicaA === 'producto' && (
+        <div>
+          <label className="label">Producto</label>
+          <select
+            value={formData.aplicaProductoId || ''}
+            onChange={(e) => setFormData({ ...formData, aplicaProductoId: e.target.value })}
+            className="select-field"
+            required
+          >
+            <option value="">Seleccionar producto</option>
+            {productos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
     </>
   );
 }

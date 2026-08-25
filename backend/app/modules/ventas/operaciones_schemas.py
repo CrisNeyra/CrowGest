@@ -71,12 +71,14 @@ class PedidoReadSchema(BaseModel):
 
 
 class RemitoCreateSchema(BaseModel):
-    pedido_id: str
-    pedido_numero: str
+    pedido_id: str | None = None
+    pedido_ids: list[str] = Field(default_factory=list)
+    pedido_numero: str | None = None
     cliente_id: str
     items: list[DocumentoLineaSchema]
     observaciones: str | None = None
     total: Decimal = Field(ge=0)
+    fecha: datetime | None = None
 
 
 class RemitoReadSchema(BaseModel):
@@ -86,10 +88,12 @@ class RemitoReadSchema(BaseModel):
     numero: str
     pedido_id: str
     pedido_numero: str
+    pedido_ids: list[str] | None = None
     cliente_id: str
     total: Decimal
     items: list[dict[str, Any]]
     observaciones: str | None
     estado: str
     stock_revertido: bool
+    fecha_emision: datetime | None = None
     created_at: datetime

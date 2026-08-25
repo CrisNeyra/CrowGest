@@ -18,6 +18,7 @@ from app.modules.inventario.router import router as inventario_router
 from app.modules.maestros.router import router as maestros_router
 from app.modules.reportes.router import router as reportes_router
 from app.modules.tesoreria.router import router as tesoreria_router
+from app.modules.utilitarios.router import router as utilitarios_router
 from app.modules.ventas.router import router as ventas_router
 
 
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(tesoreria_router, prefix=settings.api_v1_prefix)
     app.include_router(ctacte_router, prefix=settings.api_v1_prefix)
     app.include_router(reportes_router, prefix=settings.api_v1_prefix)
+    app.include_router(utilitarios_router, prefix=settings.api_v1_prefix)
 
     return app
 

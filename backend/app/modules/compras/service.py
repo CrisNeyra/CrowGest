@@ -5,10 +5,11 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
+from app.core.sequence_model import next_document_numero
 from app.modules.compras.models import ComprobanteProveedor, OrdenCompra, RemitoCompra
 from app.modules.compras.schemas import (
     ComprobanteProveedorCreateSchema,
@@ -26,22 +27,25 @@ class ComprasService:
         self._db = db
         self._inventario = InventarioService(db)
 
-    def _next_numero(self, model: type, prefix: str) -> str:
-        count = self._db.scalar(select(func.count()).select_from(model)) or 0
-        return f"{prefix}-{int(count) + 1:06d}"
+    def _next_numero(self, kind: str, prefix: str) -> str:
+        return next_document_numero(self._db, kind, prefix)
 
     def list_ordenes(self) -> list[OrdenCompraReadSchema]:
         rows = self._db.scalars(select(OrdenCompra).order_by(OrdenCompra.created_at.desc())).all()
         return [OrdenCompraReadSchema.model_validate(r) for r in rows]
 
     def create_orden(self, data: OrdenCompraCreateSchema) -> OrdenCompraReadSchema:
-        total = sum((Decimal(str(i.subtotal)) for i in data.items), Decimal("0"))
+        neto = sum((Decimal(str(i.subtotal)) for i in data.items), Decimal("0"))
+        iva = (neto * Decimal("0.21")).quantize(Decimal("0.0001"))
+        total = neto + iva
         orden = OrdenCompra(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(OrdenCompra, "OC"),
+            numero=self._next_numero("OC", "OC"),
             proveedor_id=data.proveedor_id,
             proveedor_nombre=data.proveedor_nombre,
             estado="pending",
+            neto=neto,
+            iva=iva,
             total=total,
             items=[i.model_dump(mode="json") for i in data.items],
             observaciones=data.observaciones,
@@ -62,7 +66,7 @@ class ComprasService:
     ) -> RemitoCompraReadSchema:
         remito = RemitoCompra(
             id=str(uuid.uuid4()),
-            numero=self._next_numero(RemitoCompra, "RC"),
+            numero=self._next_numero("RC", "RC"),
             orden_id=data.orden_id,
             proveedor_id=data.proveedor_id,
             total=data.total,

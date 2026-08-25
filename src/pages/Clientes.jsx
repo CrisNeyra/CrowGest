@@ -7,6 +7,9 @@ import FilterBar from '../components/ui/FilterBar';
 import DataTable from '../components/ui/DataTable';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
+import { isValidCuit, normalizeCuit } from '../utils/cuit';
+
+const EMPTY_CLIENTE = { nombre: '', cuit: '', direccion: '', telefono: '', email: '' };
 
 export default function Clientes() {
   const { clientes, loading, addCliente, updateCliente, deleteCliente } = useData();
@@ -14,31 +17,42 @@ export default function Clientes() {
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingCliente, setEditingCliente] = useState(null);
-  const [formData, setFormData] = useState({
-    nombre: '',
-    email: '',
-    telefono: '',
-    direccion: ''
-  });
+  const [formData, setFormData] = useState(EMPTY_CLIENTE);
 
-  const filteredClientes = clientes.filter(cliente =>
-    cliente.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    cliente.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredClientes = clientes.filter((cliente) => {
+    const term = searchTerm.toLowerCase();
+    return (
+      (cliente.nombre || '').toLowerCase().includes(term) ||
+      (cliente.email || '').toLowerCase().includes(term) ||
+      (cliente.cuit || '').includes(term)
+    );
+  });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.nombre.trim() || !formData.direccion.trim()) {
+      toast.error('Razón social y dirección son obligatorios');
+      return;
+    }
+    if (formData.cuit && !isValidCuit(formData.cuit)) {
+      toast.error('CUIT inválido');
+      return;
+    }
+    const payload = {
+      ...formData,
+      cuit: formData.cuit ? normalizeCuit(formData.cuit) : '',
+    };
     try {
       if (editingCliente) {
-        await updateCliente(editingCliente.id, formData);
+        await updateCliente(editingCliente.id, payload);
         toast.success('Cliente actualizado correctamente');
       } else {
-        await addCliente(formData);
+        await addCliente(payload);
         toast.success('Cliente creado correctamente');
       }
       setShowModal(false);
       setEditingCliente(null);
-      setFormData({ nombre: '', email: '', telefono: '', direccion: '' });
+      setFormData(EMPTY_CLIENTE);
     } catch (error) {
       console.error(error);
       toast.error('Hubo un error al guardar el cliente');
@@ -48,10 +62,11 @@ export default function Clientes() {
   const handleEdit = (cliente) => {
     setEditingCliente(cliente);
     setFormData({
-      nombre: cliente.nombre,
-      email: cliente.email,
-      telefono: cliente.telefono,
-      direccion: cliente.direccion
+      nombre: cliente.nombre || '',
+      cuit: cliente.cuit || '',
+      direccion: cliente.direccion || '',
+      telefono: cliente.telefono || '',
+      email: cliente.email || '',
     });
     setShowModal(true);
   };
@@ -75,7 +90,7 @@ export default function Clientes() {
   const columns = [
     {
       key: 'nombre',
-      header: 'Cliente',
+      header: 'Razón social',
       render: (c) => (
         <div className="flex items-center gap-2">
           <span className="flex h-7 w-7 items-center justify-center rounded-md bg-cg-primary/15 text-xs font-bold text-cg-primaryDark dark:bg-indigo-500/20 dark:text-indigo-300">
@@ -85,6 +100,7 @@ export default function Clientes() {
         </div>
       ),
     },
+    { key: 'cuit', header: 'CUIT', render: (c) => c.cuit || '-' },
     { key: 'email', header: 'Email', render: (c) => c.email || '-' },
     { key: 'telefono', header: 'Teléfono', render: (c) => c.telefono || '-' },
     { key: 'direccion', header: 'Dirección', render: (c) => c.direccion || '-' },
@@ -134,13 +150,13 @@ export default function Clientes() {
 
   return (
     <PageShell title="Clientes">
-      <FilterBar onNew={() => setShowModal(true)} newLabel="Nuevo">
+      <FilterBar onNew={() => { setEditingCliente(null); setFormData(EMPTY_CLIENTE); setShowModal(true); }} newLabel="Nuevo">
         <FilterBar.Group label="Buscar por" className="sm:max-w-md">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-cg-muted" size={18} />
             <input
               type="text"
-              placeholder="Nombre o email del cliente..."
+              placeholder="Razón social, CUIT o email..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="input-field pl-10"
@@ -186,7 +202,7 @@ export default function Clientes() {
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <label className="label">Nombre</label>
+                    <label className="label">Razón social</label>
                     <input
                       type="text"
                       value={formData.nombre}
@@ -196,23 +212,13 @@ export default function Clientes() {
                     />
                   </div>
                   <div>
-                    <label className="label">Email</label>
-                    <input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="input-field"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Teléfono</label>
+                    <label className="label">CUIT</label>
                     <input
                       type="text"
-                      value={formData.telefono}
-                      onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                      value={formData.cuit}
+                      onChange={(e) => setFormData({ ...formData, cuit: e.target.value })}
                       className="input-field"
-                      required
+                      placeholder="20-12345678-6"
                     />
                   </div>
                   <div>
@@ -223,6 +229,24 @@ export default function Clientes() {
                       onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
                       className="input-field"
                       required
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Teléfono (opcional)</label>
+                    <input
+                      type="text"
+                      value={formData.telefono}
+                      onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Correo electrónico (opcional)</label>
+                    <input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className="input-field"
                     />
                   </div>
                   <div className="flex gap-3 pt-4">

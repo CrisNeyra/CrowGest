@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Search, Package, CheckCircle, XCircle, Truck, Download, FileText, PackageCheck } from 'lucide-react';
+import { Search, Package, CheckCircle, XCircle, Truck, Download, FileText, PackageCheck, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { jsPDF } from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import PurchaseItemsModal from '../components/compras/PurchaseItemsModal';
+import ShareDocumentModal from '../components/share/ShareDocumentModal';
+import { downloadOperativePdf } from '../utils/documentPdf';
 import RecepcionModal from '../components/compras/RecepcionModal';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
@@ -47,6 +49,7 @@ export default function OrdenesCompra() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [showModal, setShowModal] = useState(false);
+  const [shareTarget, setShareTarget] = useState(null);
   const [recepcionTarget, setRecepcionTarget] = useState(null);
 
   const canCreate = can('purchases:create');
@@ -360,6 +363,14 @@ export default function OrdenesCompra() {
                               <PackageCheck size={18} />
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setShareTarget(orden)}
+                            className="rounded-lg p-2 text-pastel-muted hover:bg-pastel-mist"
+                            title="Compartir OC"
+                          >
+                            <Share2 size={18} />
+                          </button>
                         </div>
                       </td>
                     </motion.tr>
@@ -397,6 +408,34 @@ export default function OrdenesCompra() {
         onClose={() => setRecepcionTarget(null)}
         orden={recepcionTarget}
         onSubmit={handleRecepcion}
+      />
+      <ShareDocumentModal
+        isOpen={Boolean(shareTarget)}
+        onClose={() => setShareTarget(null)}
+        tipo="orden de compra"
+        numero={shareTarget?.numero}
+        partyName={proveedores.find((p) => p.id === shareTarget?.proveedorId)?.nombre}
+        total={shareTarget?.total}
+        defaultPhone={proveedores.find((p) => p.id === shareTarget?.proveedorId)?.telefono}
+        defaultEmail={proveedores.find((p) => p.id === shareTarget?.proveedorId)?.email}
+        onDownloadPdf={() => {
+          const proveedor = proveedores.find((p) => p.id === shareTarget.proveedorId);
+          downloadOperativePdf({
+            title: 'ORDEN DE COMPRA',
+            numero: shareTarget.numero,
+            partyLabel: 'Proveedor',
+            partyName: proveedor?.nombre,
+            fecha: shareTarget.fecha,
+            items: shareTarget.items,
+            totals: {
+              neto: shareTarget.neto,
+              iva: shareTarget.iva,
+              total: shareTarget.total,
+            },
+            fileName: `${shareTarget.numero}.pdf`,
+          });
+          toast.success('PDF descargado');
+        }}
       />
     </PageShell>
   );

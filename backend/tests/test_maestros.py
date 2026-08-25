@@ -8,11 +8,12 @@ from fastapi.testclient import TestClient
 def test_crud_cliente(client: TestClient) -> None:
     create = client.post(
         "/api/v1/maestros/clientes",
-        json={"nombre": "Acme SA", "email": "acme@test.com"},
+        json={"nombre": "Acme SA", "email": "acme@test.com", "cuit": "20-12345678-6"},
     )
     assert create.status_code == 201
     body = create.json()
     assert body["nombre"] == "Acme SA"
+    assert body["cuit"] == "20123456786"
     assert body["saldo"] == "0.0000"
 
     listed = client.get("/api/v1/maestros/clientes")
@@ -31,6 +32,23 @@ def test_crud_cliente(client: TestClient) -> None:
     assert deleted.status_code == 204
 
 
+def test_cliente_cuit_invalido(client: TestClient) -> None:
+    create = client.post(
+        "/api/v1/maestros/clientes",
+        json={"nombre": "Bad CUIT", "cuit": "20123456780"},
+    )
+    assert create.status_code == 422
+
+
+def test_smtp_no_configurado(client: TestClient) -> None:
+    resp = client.post(
+        "/api/v1/utilitarios/enviar-email",
+        json={"to": "a@b.com", "subject": "Hola", "body": "Texto"},
+    )
+    assert resp.status_code == 503
+    assert resp.json()["detail"]["code"] == "SMTP_NOT_CONFIGURED"
+
+
 def test_crud_producto(client: TestClient) -> None:
     create = client.post(
         "/api/v1/maestros/productos",
@@ -43,10 +61,16 @@ def test_crud_producto(client: TestClient) -> None:
 def test_crud_proveedor(client: TestClient) -> None:
     create = client.post(
         "/api/v1/maestros/proveedores",
-        json={"nombre": "Proveedor X", "contacto": "Juan"},
+        json={
+            "nombre": "Proveedor X",
+            "contacto": "Juan",
+            "banco": "Nación",
+            "cbu": "0000000000000000000000",
+        },
     )
     assert create.status_code == 201
     assert create.json()["contacto"] == "Juan"
+    assert create.json()["cbu"] == "0000000000000000000000"
 
 
 def test_cliente_not_found(client: TestClient) -> None:

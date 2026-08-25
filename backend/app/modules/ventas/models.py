@@ -108,6 +108,8 @@ class Remito(Base):
 
     estado: Mapped[str] = mapped_column(String(24), default=EstadoRemito.EMITIDO.value)
     stock_revertido: Mapped[bool] = mapped_column(Boolean, default=False)
+    pedido_ids: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True)
+    fecha_emision: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

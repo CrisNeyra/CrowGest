@@ -85,6 +85,12 @@ class Settings(BaseSettings):
         default="https://wswhomo.afip.gov.ar/wsfev1/service.asmx?WSDL"
     )
 
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

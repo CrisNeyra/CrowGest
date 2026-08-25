@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import not_found
+from app.core.exceptions import conflict, not_found
 from app.modules.maestros.models import Customer, Product, Supplier
 from app.modules.maestros.repository import MaestrosRepository
 from app.modules.maestros.schemas import (
@@ -32,10 +32,26 @@ class MaestrosService:
     def list_customers(self) -> list[CustomerReadSchema]:
         return [CustomerReadSchema.model_validate(c) for c in self._repo.list_customers()]
 
+    def _assert_customer_cuit_free(self, cuit: str | None, exclude_id: str | None = None) -> None:
+        if not cuit:
+            return
+        existing = self._repo.get_customer_by_cuit(cuit)
+        if existing is not None and existing.id != exclude_id:
+            raise conflict("Ya existe un cliente con ese CUIT", "CUIT_DUPLICATE")
+
+    def _assert_supplier_cuit_free(self, cuit: str | None, exclude_id: str | None = None) -> None:
+        if not cuit:
+            return
+        existing = self._repo.get_supplier_by_cuit(cuit)
+        if existing is not None and existing.id != exclude_id:
+            raise conflict("Ya existe un proveedor con ese CUIT", "CUIT_DUPLICATE")
+
     def create_customer(self, data: CustomerCreateSchema) -> CustomerReadSchema:
+        self._assert_customer_cuit_free(data.cuit)
         customer = Customer(
             id=str(uuid.uuid4()),
             nombre=data.nombre,
+            cuit=data.cuit,
             email=data.email,
             telefono=data.telefono,
             direccion=data.direccion,
@@ -51,6 +67,8 @@ class MaestrosService:
         if customer is None:
             raise not_found("Cliente no encontrado", "CUSTOMER_NOT_FOUND")
         updates = data.model_dump(exclude_unset=True)
+        if "cuit" in updates:
+            self._assert_customer_cuit_free(updates["cuit"], exclude_id=customer_id)
         for key, value in updates.items():
             setattr(customer, key, value)
         self._db.commit()
@@ -108,13 +126,19 @@ class MaestrosService:
         return [SupplierReadSchema.model_validate(s) for s in self._repo.list_suppliers()]
 
     def create_supplier(self, data: SupplierCreateSchema) -> SupplierReadSchema:
+        self._assert_supplier_cuit_free(data.cuit)
         supplier = Supplier(
             id=str(uuid.uuid4()),
             nombre=data.nombre,
+            cuit=data.cuit,
             contacto=data.contacto,
             email=data.email,
             telefono=data.telefono,
             direccion=data.direccion,
+            banco=data.banco,
+            cbu=data.cbu,
+            alias_cbu=data.alias_cbu,
+            titular_cuenta=data.titular_cuenta,
             saldo=Decimal("0"),
         )
         self._repo.add_supplier(supplier)
@@ -127,6 +151,8 @@ class MaestrosService:
         if supplier is None:
             raise not_found("Proveedor no encontrado", "SUPPLIER_NOT_FOUND")
         updates = data.model_dump(exclude_unset=True)
+        if "cuit" in updates:
+            self._assert_supplier_cuit_free(updates["cuit"], exclude_id=supplier_id)
         for key, value in updates.items():
             setattr(supplier, key, value)
         self._db.commit()

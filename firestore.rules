@@ -175,6 +175,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /sequences/{documentId} {
+      allow read, write: if hasRole(['admin', 'supervisor', 'vendedor', 'compras']);
+    }
+
     match /movimientos/{documentId} {
       allow read: if canReadBusiness();
       allow write: if hasRole(['admin', 'supervisor', 'vendedor', 'compras', 'tesoreria']);

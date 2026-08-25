@@ -37,6 +37,10 @@ def test_remito_compra_suma_stock(client: TestClient) -> None:
         },
     )
     assert orden.status_code == 201
+    assert orden.json()["numero"] == "OC-000001"
+    assert Decimal(orden.json()["neto"]) == Decimal("500")
+    assert Decimal(orden.json()["iva"]) == Decimal("105.0000")
+    assert Decimal(orden.json()["total"]) == Decimal("605.0000")
     orden_id = orden.json()["id"]
 
     remito = client.post(
@@ -60,3 +64,28 @@ def test_remito_compra_suma_stock(client: TestClient) -> None:
     prod = client.get("/api/v1/maestros/productos")
     item = next(p for p in prod.json() if p["id"] == producto.id)
     assert item["stock"] == 15
+
+
+def test_secuencia_oc_inviolable(client: TestClient) -> None:
+    from app.core.db import SessionLocal
+
+    db = SessionLocal()
+    maestros = MaestrosService(db)
+    proveedor = maestros.create_supplier(SupplierCreateSchema(nombre="Prov Seq"))
+    db.close()
+
+    payload = {
+        "proveedor_id": proveedor.id,
+        "items": [
+            {
+                "producto_id": "p1",
+                "cantidad": "1",
+                "precio_unitario": "10",
+                "subtotal": "10",
+            }
+        ],
+    }
+    a = client.post("/api/v1/compras/ordenes", json=payload)
+    b = client.post("/api/v1/compras/ordenes", json=payload)
+    assert a.json()["numero"] == "OC-000001"
+    assert b.json()["numero"] == "OC-000002"
