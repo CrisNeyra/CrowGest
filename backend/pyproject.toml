@@ -66,9 +66,19 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["PLR2004", "ARG001", "S101"]
-"alembic/*" = ["E501", "ARG001", "I001"]
+"tests/*" = ["PLR2004", "ARG001", "S101", "PLC0415"]
+"alembic/*" = ["E501", "ARG001", "I001", "RUF100", "F401"]
+"scripts/*" = ["I001", "PLC0415", "RUF100", "F401", "T201"]
 "app/core/auth.py" = ["PLC0415", "PLW0603"]
+"app/core/db.py" = ["PLC0415", "F401", "I001"]
+"app/modules/ventas/afip_docs.py" = ["PLR2004"]
+"app/modules/ventas/models.py" = ["UP042"]
+"app/core/resilience.py" = ["UP047"]
+"app/modules/compras/extraccion.py" = ["PLR2004"]
+"app/modules/tesoreria/conciliacion_ai.py" = ["PLR2004"]
+"app/modules/ventas/afip_wsfe.py" = ["PLC0415", "I001", "PLR2004"]
+"app/modules/ventas/afip_service.py" = ["PLC0415", "PLR2004"]
+"app/modules/ventas/wsaa_token_cache.py" = ["PLC0415"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -80,9 +90,17 @@ exclude = ["alembic/versions/"]
 module = ["firebase_admin.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["zeep", "zeep.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["app.modules.ventas.afip_wsfe", "app.modules.ventas.afip_service"]
+ignore_errors = true
+
 [tool.pytest.ini_options]
 minversion = "8.0"
-addopts = "-q --strict-markers --tb=short --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov-report=term-missing --cov-fail-under=80"
+addopts = "-q --strict-markers --tb=short --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov-report=term-missing --cov-fail-under=80"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 filterwarnings = ["error", "ignore::DeprecationWarning", "ignore::starlette.exceptions.StarletteDeprecationWarning"]

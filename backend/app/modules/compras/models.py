@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import DateTime, Numeric, String, Text, func
+from sqlalchemy import DateTime, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import JSON
@@ -47,6 +47,9 @@ class RemitoCompra(Base):
 
 class ComprobanteProveedor(Base):
     __tablename__ = "comprobantes_proveedor"
+    __table_args__ = (
+        UniqueConstraint("proveedor_id", "numero", name="uq_comp_prov_numero"),
+    )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     numero: Mapped[str] = mapped_column(String(32), index=True)

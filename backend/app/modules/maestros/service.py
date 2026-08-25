@@ -55,6 +55,7 @@ class MaestrosService:
             email=data.email,
             telefono=data.telefono,
             direccion=data.direccion,
+            dni=data.dni,
             saldo=Decimal("0"),
         )
         self._repo.add_customer(customer)
@@ -108,6 +109,7 @@ class MaestrosService:
         if product is None:
             raise not_found("Producto no encontrado", "PRODUCT_NOT_FOUND")
         updates = data.model_dump(exclude_unset=True)
+        updates.pop("stock", None)
         for key, value in updates.items():
             setattr(product, key, value)
         self._db.commit()

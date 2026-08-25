@@ -36,7 +36,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload
 FROM base AS prod
 
 COPY pyproject.toml ./
-RUN uv pip install --system --no-cache "."
+RUN uv pip install --system --no-cache ".[afip]"
 
 COPY . .
 RUN chmod +x scripts/render_start.sh

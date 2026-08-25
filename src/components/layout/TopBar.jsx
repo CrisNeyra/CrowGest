@@ -6,8 +6,6 @@ import { useTheme } from '../../context/ThemeContext';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../context/PermissionsContext';
-import { auth } from '../../firebase';
-import { signOut } from 'firebase/auth';
 
 const EMPRESA = 'Gest Crow';
 
@@ -26,7 +24,7 @@ const quickLinks = [
 
 export default function TopBar() {
   const { isDark, toggleTheme } = useTheme();
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const { profile } = usePermissions();
   const { productos = [], facturas = [], pedidos = [] } = useData();
   const [quickSearch, setQuickSearch] = useState('');
@@ -87,7 +85,7 @@ export default function TopBar() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await logout();
     } catch (error) {
       console.error('Error al cerrar sesión:', error);
     }

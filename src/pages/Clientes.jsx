@@ -6,13 +6,16 @@ import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import DataTable from '../components/ui/DataTable';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { useData } from '../context/DataContext';
+import { useClientes } from '../hooks/useMaestros';
+import { usePermissions } from '../context/PermissionsContext';
 import { isValidCuit, normalizeCuit } from '../utils/cuit';
 
 const EMPTY_CLIENTE = { nombre: '', cuit: '', direccion: '', telefono: '', email: '' };
 
 export default function Clientes() {
-  const { clientes, loading, addCliente, updateCliente, deleteCliente } = useData();
+  const { clientes, loading, addCliente, updateCliente, deleteCliente } = useClientes();
+  const { can } = usePermissions();
+  const canWrite = can('maestros:write');
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -127,7 +130,8 @@ export default function Clientes() {
       key: 'acciones',
       header: 'Acciones',
       align: 'center',
-      render: (c) => (
+      render: (c) =>
+        canWrite ? (
         <div className="flex items-center justify-center gap-1">
           <button
             onClick={() => handleEdit(c)}
@@ -144,13 +148,13 @@ export default function Clientes() {
             <Trash2 size={16} />
           </button>
         </div>
-      ),
+        ) : null,
     },
   ];
 
   return (
     <PageShell title="Clientes">
-      <FilterBar onNew={() => { setEditingCliente(null); setFormData(EMPTY_CLIENTE); setShowModal(true); }} newLabel="Nuevo">
+      <FilterBar onNew={canWrite ? () => { setEditingCliente(null); setFormData(EMPTY_CLIENTE); setShowModal(true); } : undefined} newLabel="Nuevo">
         <FilterBar.Group label="Buscar por" className="sm:max-w-md">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-cg-muted" size={18} />

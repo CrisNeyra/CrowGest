@@ -6,6 +6,8 @@ import PageShell from '../components/ui/PageShell';
 import FilterBar from '../components/ui/FilterBar';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
+import { useProveedores } from '../hooks/useMaestros';
+import { usePermissions } from '../context/PermissionsContext';
 import { isValidCuit, normalizeCuit } from '../utils/cuit';
 
 const EMPTY_PROVEEDOR = {
@@ -23,14 +25,20 @@ const EMPTY_PROVEEDOR = {
 
 export default function Proveedores() {
   const {
-    proveedores,
     comprobantesProveedor,
-    loading,
+    loading: dataLoading,
+    addPago,
+  } = useData();
+  const {
+    proveedores,
+    loading: proveedoresLoading,
     addProveedor,
     updateProveedor,
     deleteProveedor,
-    addPago,
-  } = useData();
+  } = useProveedores();
+  const { can } = usePermissions();
+  const canWrite = can('maestros:write');
+  const loading = dataLoading || proveedoresLoading;
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -162,7 +170,7 @@ export default function Proveedores() {
         </div>
 
         <div className="mb-6">
-          <FilterBar onNew={() => { setEditingProveedor(null); setFormData(EMPTY_PROVEEDOR); setShowModal(true); }} newLabel="Nuevo">
+          <FilterBar onNew={canWrite ? () => { setEditingProveedor(null); setFormData(EMPTY_PROVEEDOR); setShowModal(true); } : undefined} newLabel="Nuevo">
             <FilterBar.Group label="Buscar por" className="sm:max-w-md">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-cg-muted" size={18} />
@@ -212,6 +220,8 @@ export default function Proveedores() {
                   </div>
                 </div>
                 <div className="flex gap-1">
+                  {canWrite && (
+                  <>
                   <button
                     onClick={() => handleEdit(proveedor)}
                     className="p-2 rounded-lg text-pastel-muted hover:bg-pastel-mist hover:text-pastel-ink transition-colors dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
@@ -224,6 +234,8 @@ export default function Proveedores() {
                   >
                     <Trash2 size={16} />
                   </button>
+                  </>
+                  )}
                 </div>
               </div>
 

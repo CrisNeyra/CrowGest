@@ -97,3 +97,17 @@ class RemitoReadSchema(BaseModel):
     stock_revertido: bool
     fecha_emision: datetime | None = None
     created_at: datetime
+
+
+class VentaMostradorReadSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    numero: str
+    cliente_id: str
+    total: Decimal
+    items: list[dict[str, Any]]
+    pedido_id: str | None
+    remito_id: str | None
+    estado: str
+    created_at: datetime

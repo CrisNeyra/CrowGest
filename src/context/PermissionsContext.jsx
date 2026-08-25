@@ -34,6 +34,23 @@ export function PermissionsProvider({ children }) {
       return undefined;
     }
 
+    if (!db) {
+      const rol = isDemoUser(currentUser.email) ? DEMO_ACCESS.role : 'vendedor';
+      const localProfile = {
+        id: currentUser.uid,
+        email: currentUser.email || '',
+        nombre: currentUser.displayName || currentUser.email?.split('@')[0] || 'Usuario',
+        rol,
+        createdAt: new Date().toISOString(),
+      };
+      setProfile(localProfile);
+      const perms = getPermissionsForRole(rol);
+      setPermissions(perms);
+      setActivePermissions(perms);
+      setLoading(false);
+      return undefined;
+    }
+
     setLoading(true);
     const userRef = doc(db, 'usuarios', currentUser.uid);
 
@@ -55,14 +72,7 @@ export function PermissionsProvider({ children }) {
           setActivePermissions(perms);
         } else {
           const data = snap.data();
-          let rol = data.rol || 'vendedor';
-          if (isDemoUser(currentUser.email) && rol !== DEMO_ACCESS.role) {
-            rol = DEMO_ACCESS.role;
-            await updateDoc(userRef, {
-              rol,
-              updatedAt: new Date().toISOString(),
-            });
-          }
+          const rol = data.rol || 'vendedor';
           setProfile({ id: currentUser.uid, ...data, rol });
           const perms = getPermissionsForRole(rol);
           setPermissions(perms);
@@ -80,7 +90,7 @@ export function PermissionsProvider({ children }) {
   }, [currentUser]);
 
   useEffect(() => {
-    if (!currentUser || !checkPermission(permissions, 'users:manage')) {
+    if (!currentUser || !db || !checkPermission(permissions, 'users:manage')) {
       setUsuarios([]);
       return undefined;
     }

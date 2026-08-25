@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
-from app.core.exceptions import bad_request, conflict, not_found
-from app.core.sequence_model import next_document_numero
+from app.core.exceptions import bad_request, conflict, forbidden, not_found
+from app.core.numbering import next_prefixed_number
+from app.core.rbac import has_permission
 from app.modules.inventario.service import InventarioService
 from app.modules.ventas.models import Remito
 from app.modules.ventas.operaciones_models import Pedido, Presupuesto
@@ -23,6 +24,7 @@ from app.modules.ventas.operaciones_schemas import (
     PresupuestoReadSchema,
     RemitoCreateSchema,
     RemitoReadSchema,
+    VentaMostradorReadSchema,
 )
 from app.modules.ventas.repository import VentasRepository
 
@@ -33,11 +35,14 @@ class VentasOperacionesService:
         self._repo = VentasRepository(db)
         self._inventario = InventarioService(db)
 
-    def _next_numero(self, kind: str, prefix: str) -> str:
-        return next_document_numero(self._db, kind, prefix)
+    def _next_numero(self, column: object, prefix: str) -> str:
+        return next_prefixed_number(self._db, column, prefix)
+
+    def _line_subtotal(self, item: DocumentoLineaSchema) -> Decimal:
+        return (item.cantidad * item.precio_unitario).quantize(Decimal("0.0001"))
 
     def _sum_items(self, items: list[DocumentoLineaSchema]) -> Decimal:
-        return sum((Decimal(str(i.subtotal)) for i in items), Decimal("0"))
+        return sum((self._line_subtotal(i) for i in items), Decimal("0"))
 
     def _document_total(
         self, items: list[DocumentoLineaSchema], metadata: dict[str, object] | None
@@ -52,7 +57,12 @@ class VentasOperacionesService:
         return total if total > 0 else Decimal("0")
 
     def _items_to_json(self, items: list[DocumentoLineaSchema]) -> list[dict[str, object]]:
-        return [i.model_dump(mode="json") for i in items]
+        dumped: list[dict[str, object]] = []
+        for item in items:
+            row = item.model_dump(mode="json")
+            row["subtotal"] = str(self._line_subtotal(item))
+            dumped.append(row)
+        return dumped
 
     def _remito_to_read(self, remito: Remito) -> RemitoReadSchema:
         return RemitoReadSchema(
@@ -78,7 +88,7 @@ class VentasOperacionesService:
     def create_presupuesto(self, data: PresupuestoCreateSchema) -> PresupuestoReadSchema:
         presupuesto = Presupuesto(
             id=str(uuid.uuid4()),
-            numero=self._next_numero("PRE", "PRE"),
+            numero=self._next_numero(Presupuesto.numero, "PRE"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             estado="vigente",
@@ -114,7 +124,7 @@ class VentasOperacionesService:
 
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero("PED", "PED"),
+            numero=self._next_numero(Pedido.numero, "PED"),
             cliente_id=presupuesto.cliente_id,
             cliente_nombre=presupuesto.cliente_nombre,
             presupuesto_id=presupuesto.id,
@@ -146,7 +156,7 @@ class VentasOperacionesService:
     def create_pedido(self, data: PedidoCreateSchema) -> PedidoReadSchema:
         pedido = Pedido(
             id=str(uuid.uuid4()),
-            numero=self._next_numero("PED", "PED"),
+            numero=self._next_numero(Pedido.numero, "PED"),
             cliente_id=data.cliente_id,
             cliente_nombre=data.cliente_nombre,
             presupuesto_id=data.presupuesto_id,
@@ -168,8 +178,8 @@ class VentasOperacionesService:
             raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
         if pedido.estado != "pending":
             raise conflict("Solo pedidos pendientes pueden autorizarse", "ORDER_NOT_PENDING")
-        if "orders:authorize" not in user.permissions:
-            raise bad_request("Sin permiso orders:authorize", "FORBIDDEN")
+        if not has_permission(user.permissions, "orders:authorize"):
+            raise forbidden("Sin permiso orders:authorize", "FORBIDDEN")
         pedido.estado = "authorized"
         pedido.fecha_autorizacion = datetime.now(UTC)
         self._repo.add_audit(
@@ -223,24 +233,35 @@ class VentasOperacionesService:
                 raise conflict("Todos los pedidos deben ser del mismo cliente", "REMITO_CLIENTE_MISMATCH")
             pedidos.append(pedido)
 
+        for line in data.items:
+            product = self._inventario._maestros.get_product(line.producto_id)
+            if product is None:
+                raise not_found("Producto no encontrado", "PRODUCT_NOT_FOUND")
+            if Decimal(str(product.stock or 0)) < Decimal(str(line.cantidad)):
+                raise bad_request(
+                    f"Stock insuficiente para {product.nombre}",
+                    "INSUFFICIENT_STOCK",
+                )
+
         fecha = data.fecha or datetime.now(UTC)
         numeros = ", ".join(p.numero for p in pedidos)
+        items_json = self._items_to_json(data.items)
         remito = Remito(
             id=uuid.uuid4(),
-            numero=self._next_numero("REM", "REM"),
+            numero=self._next_numero(Remito.numero, "REM"),
             pedido_id=pedidos[0].id,
             pedido_numero=numeros,
             pedido_ids=pedido_ids,
             cliente_id=data.cliente_id,
             total=data.total,
-            items=self._items_to_json(data.items),
+            items=items_json,
             observaciones=data.observaciones,
             fecha_emision=fecha,
         )
         self._db.add(remito)
 
         self._inventario.apply_items_stock_delta(
-            items=remito.items,
+            items=items_json,
             signo=-1,
             tipo="remito_venta",
             user_id=user.uid,
@@ -262,3 +283,79 @@ class VentasOperacionesService:
         self._db.commit()
         self._db.refresh(remito)
         return self._remito_to_read(remito)
+
+    def list_ventas_mostrador(self) -> list[VentaMostradorReadSchema]:
+        from app.modules.maestros.models import VentaMostrador
+
+        rows = self._db.scalars(
+            select(VentaMostrador).order_by(VentaMostrador.created_at.desc())
+        ).all()
+        return [VentaMostradorReadSchema.model_validate(r) for r in rows]
+
+    def create_venta_mostrador(
+        self, data: PedidoCreateSchema, user: CurrentUser
+    ) -> VentaMostradorReadSchema:
+        from app.modules.maestros.models import Customer, VentaMostrador
+
+        customer = self._db.get(Customer, data.cliente_id)
+        cliente_nombre = data.cliente_nombre or (customer.nombre if customer else None)
+        pedido = Pedido(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(Pedido.numero, "PED"),
+            cliente_id=data.cliente_id,
+            cliente_nombre=cliente_nombre,
+            estado="authorized",
+            total=self._sum_items(data.items),
+            items=self._items_to_json(data.items),
+            observaciones=data.observaciones,
+            metadata_={"canal": "mostrador", **(data.metadata or {})},
+            fecha_autorizacion=datetime.now(UTC),
+        )
+        self._db.add(pedido)
+        self._db.flush()
+
+        remito = Remito(
+            id=uuid.uuid4(),
+            numero=self._next_numero(Remito.numero, "REM"),
+            pedido_id=pedido.id,
+            pedido_numero=pedido.numero,
+            cliente_id=pedido.cliente_id,
+            total=pedido.total,
+            items=list(pedido.items or []),
+            observaciones=data.observaciones,
+        )
+        self._db.add(remito)
+        self._inventario.apply_items_stock_delta(
+            items=remito.items,
+            signo=-1,
+            tipo="venta_mostrador",
+            user_id=user.uid,
+            referencia_tipo="venta_mostrador",
+            referencia_id=str(remito.id),
+            motivo=f"Mostrador {pedido.numero}",
+            commit=False,
+        )
+        pedido.remito_id = str(remito.id)
+
+        venta = VentaMostrador(
+            id=str(uuid.uuid4()),
+            numero=self._next_numero(VentaMostrador.numero, "V"),
+            cliente_id=data.cliente_id,
+            total=pedido.total,
+            items=list(pedido.items or []),
+            pedido_id=pedido.id,
+            remito_id=str(remito.id),
+            estado="completada",
+        )
+        self._db.add(venta)
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="mostrador.create",
+            entity_type="venta_mostrador",
+            entity_id=venta.id,
+            payload={"pedido_id": pedido.id, "total": str(pedido.total)},
+        )
+        self._db.commit()
+        self._db.refresh(venta)
+        return VentaMostradorReadSchema.model_validate(venta)
+

@@ -8,11 +8,11 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.numbering import next_prefixed_number
 from app.modules.ventas.models import (
     AuditLog,
     Comprobante,
     EstadoFiscal,
-    EstadoRemito,
     Remito,
     RemitoComprobanteVinculo,
 )
@@ -103,8 +103,14 @@ class VentasRepository:
         self._db.flush()
         return comp
 
-    def crear_vinculo(self, remito_id: uuid.UUID, comprobante_id: uuid.UUID) -> RemitoComprobanteVinculo:
-        vinculo = RemitoComprobanteVinculo(remito_id=remito_id, comprobante_id=comprobante_id, activo=True)
+    def crear_vinculo(
+        self, remito_id: uuid.UUID, comprobante_id: uuid.UUID
+    ) -> RemitoComprobanteVinculo:
+        vinculo = RemitoComprobanteVinculo(
+            remito_id=remito_id,
+            comprobante_id=comprobante_id,
+            activo=True,
+        )
         self._db.add(vinculo)
         self._db.flush()
         return vinculo
@@ -113,5 +119,21 @@ class VentasRepository:
         vinculo.activo = False
 
     def next_numero_interno(self) -> str:
-        count = self._db.scalar(select(func.count()).select_from(Comprobante)) or 0
-        return f"F-{int(count) + 1:06d}"
+        return next_prefixed_number(self._db, Comprobante.numero_interno, "F")
+
+    def next_numero_fiscal(self, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
+        stmt = select(func.max(Comprobante.numero_fiscal)).where(
+            Comprobante.punto_venta == punto_venta,
+            Comprobante.tipo_comprobante == tipo_comprobante,
+            Comprobante.letra == letra,
+            Comprobante.numero_fiscal.is_not(None),
+        )
+        if self._db.get_bind().dialect.name == "postgresql":
+            stmt = stmt.with_for_update()
+        raw = self._db.scalar(stmt)
+        if raw is None:
+            return 1
+        try:
+            return int(str(raw).lstrip("0") or "0") + 1
+        except ValueError:
+            return 1

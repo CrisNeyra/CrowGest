@@ -7,8 +7,9 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser
 from app.core.db import get_db
+from app.core.permissions import require_permission
 from app.modules.inventario.schemas import (
     AjusteStockResultSchema,
     AjusteStockSchema,
@@ -29,7 +30,7 @@ def listar_movimientos(
     desde: datetime | None = Query(default=None),
     hasta: datetime | None = Query(default=None),
     service: InventarioService = Depends(_service),
-    _user: CurrentUser = Depends(get_current_user),
+    _user: CurrentUser = Depends(require_permission("stock:adjust")),
 ) -> list[StockMovementReadSchema]:
     return service.list_movimientos(producto_id=producto_id, desde=desde, hasta=hasta)
 
@@ -42,6 +43,6 @@ def listar_movimientos(
 def ajustar_stock(
     data: AjusteStockSchema,
     service: InventarioService = Depends(_service),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_permission("stock:adjust")),
 ) -> AjusteStockResultSchema:
     return service.ajustar_stock_manual(data, user)

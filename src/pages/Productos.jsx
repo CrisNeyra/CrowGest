@@ -4,10 +4,14 @@ import { Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Filter } from 'l
 import { toast } from 'sonner';
 import PageShell from '../components/ui/PageShell';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { useData } from '../context/DataContext';
+import { useProductos } from '../hooks/useMaestros';
+import { usePermissions } from '../context/PermissionsContext';
+import { roundMoney } from '../utils/money';
 
 export default function Productos() {
-  const { productos, loading, addProducto, updateProducto, deleteProducto } = useData();
+  const { productos, loading, addProducto, updateProducto, deleteProducto } = useProductos();
+  const { can } = usePermissions();
+  const canWrite = can('maestros:write');
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategoria, setFilterCategoria] = useState('');
@@ -37,8 +41,8 @@ export default function Productos() {
     e.preventDefault();
     const productoData = {
       ...formData,
-      precio: parseFloat(formData.precio),
-      costo: parseFloat(formData.costo),
+      precio: roundMoney(formData.precio),
+      costo: roundMoney(formData.costo),
       stock: parseInt(formData.stock),
       stockMinimo: parseInt(formData.stockMinimo)
     };
@@ -123,10 +127,12 @@ export default function Productos() {
               </select>
             </div>
           </div>
+          {canWrite && (
           <button onClick={() => setShowModal(true)} className="btn-primary">
             <Plus size={18} />
             Nuevo Producto
           </button>
+          )}
         </div>
 
         <div className="card overflow-hidden p-0">
@@ -211,6 +217,7 @@ export default function Productos() {
                       </span>
                     </td>
                     <td className="p-4">
+                      {canWrite && (
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => handleEdit(producto)}
@@ -225,6 +232,7 @@ export default function Productos() {
                           <Trash2 size={16} />
                         </button>
                       </div>
+                      )}
                     </td>
                   </motion.tr>
                 ))}

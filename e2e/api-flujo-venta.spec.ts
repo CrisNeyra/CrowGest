@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 const API = process.env.E2E_API_URL || 'http://localhost:8000';
 
 test.describe('API flujo venta (sin Firebase)', () => {
-  test('health → cliente → pedido → autorizar → comprobante simulado', async ({ request }) => {
+  test('health → cliente → pedido → autorizar → remito → comprobante simulado', async ({ request }) => {
     const health = await request.get(`${API}/api/v1/health`);
     expect(health.ok()).toBeTruthy();
     const healthBody = await health.json();
@@ -44,6 +44,31 @@ test.describe('API flujo venta (sin Firebase)', () => {
       { data: {} }
     );
     expect(authRes.ok()).toBeTruthy();
+
+    const remitoRes = await request.post(`${API}/api/v1/ventas/remitos`, {
+      data: {
+        pedido_id: pedido.id,
+        pedido_numero: pedido.numero,
+        cliente_id: cliente.id,
+        items: [
+          {
+            producto_id: producto.id,
+            cantidad: '1',
+            precio_unitario: '150',
+            subtotal: '150',
+            nombre: producto.nombre,
+          },
+        ],
+        total: '150',
+      },
+    });
+    expect(remitoRes.ok()).toBeTruthy();
+    const remito = await remitoRes.json();
+    expect(remito.estado).toBe('emitido');
+
+    const stockRes = await request.get(`${API}/api/v1/maestros/productos`);
+    const stockProd = (await stockRes.json()).find((p) => p.id === producto.id);
+    expect(Number(stockProd.stock)).toBe(49);
 
     const compRes = await request.post(`${API}/api/v1/ventas/comprobantes`, {
       data: {

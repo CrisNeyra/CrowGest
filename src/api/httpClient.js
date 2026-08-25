@@ -1,5 +1,6 @@
 import { auth } from '../firebase';
 import { isApiDataSource } from '../config/dataSource';
+import { DEMO_ACCESS, isDemoAccessEnabled } from '../config/demoAccess';
 
 const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '';
 
@@ -12,11 +13,19 @@ export function isFullApiMode() {
 }
 
 async function authHeaders() {
-  const user = auth.currentUser;
+  const user = auth?.currentUser;
   const headers = { 'Content-Type': 'application/json' };
   if (user) {
     const token = await user.getIdToken();
     headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+  try {
+    if (isDemoAccessEnabled() && sessionStorage.getItem('crowgest-demo-session') === '1' && DEMO_ACCESS.token) {
+      headers.Authorization = `Bearer ${DEMO_ACCESS.token}`;
+    }
+  } catch {
+    /* ignore */
   }
   return headers;
 }

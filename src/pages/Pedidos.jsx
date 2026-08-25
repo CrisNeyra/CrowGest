@@ -13,6 +13,7 @@ import { downloadOperativePdf } from '../utils/documentPdf';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useData } from '../context/DataContext';
 import { usePermissions } from '../context/PermissionsContext';
+import { useVentas } from '../hooks/useVentas';
 
 const estadoBadge = {
   pending: 'badge-warning',
@@ -29,17 +30,8 @@ const estadoLabel = {
 };
 
 export default function Pedidos() {
-  const {
-    pedidos,
-    clientes,
-    productos,
-    vendedores,
-    condicionesVenta,
-    bonificaciones,
-    addPedido,
-    autorizarPedido,
-    cancelarPedido,
-  } = useData();
+  const { clientes, productos, vendedores, condicionesVenta, bonificaciones } = useData();
+  const { pedidos, addPedido, autorizarPedido, cancelarPedido } = useVentas();
   const { can } = usePermissions();
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');

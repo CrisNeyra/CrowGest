@@ -11,7 +11,20 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
+);
 
-export const db = getFirestore(app);
-export const auth = getAuth(app);
+let app = null;
+export let db = null;
+export let auth = null;
+
+if (isFirebaseConfigured) {
+  app = initializeApp(firebaseConfig);
+  db = getFirestore(app);
+  auth = getAuth(app);
+} else if (import.meta.env.DEV) {
+  console.warn(
+    'Firebase no está configurado (.env vacío). Se usa modo demo local. Completá VITE_FIREBASE_* para auth real.'
+  );
+}

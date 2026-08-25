@@ -90,7 +90,7 @@ def test_flujo_presupuesto_pedido_remito(
 
     prod = client.get("/api/v1/maestros/productos")
     producto = next(p for p in prod.json() if p["id"] == producto_id)
-    assert producto["stock"] == 18
+    assert Decimal(str(producto["stock"])) == Decimal("18")
 
 
 def test_anular_presupuesto(client: TestClient, cliente_id: str, producto_id: str) -> None:
@@ -189,5 +189,27 @@ def test_remito_multi_pedido(client: TestClient, cliente_id: str, producto_id: s
 
     prod = client.get("/api/v1/maestros/productos")
     producto = next(p for p in prod.json() if p["id"] == producto_id)
-    assert producto["stock"] == 16
+    assert Decimal(str(producto["stock"])) == Decimal("16")
 
+
+def test_venta_mostrador_reserva_stock(
+    client: TestClient, cliente_id: str, producto_id: str
+) -> None:
+    venta = client.post(
+        "/api/v1/ventas/mostrador",
+        json={
+            "cliente_id": cliente_id,
+            "items": [_linea(producto_id)],
+        },
+    )
+    assert venta.status_code == 201
+    body = venta.json()
+    assert body["estado"] == "completada"
+    assert body["pedido_id"]
+    assert body["remito_id"]
+    listed = client.get("/api/v1/ventas/mostrador")
+    assert listed.status_code == 200
+    assert any(item["id"] == body["id"] for item in listed.json())
+    prod = client.get("/api/v1/maestros/productos").json()
+    row = next(item for item in prod if item["id"] == producto_id)
+    assert Decimal(str(row["stock"])) == Decimal("18")

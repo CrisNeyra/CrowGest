@@ -11,19 +11,36 @@ export const ROLES = {
       'invoices:*',
       'payments:create',
       'stock:*',
+      'reports:read',
+      'maestros:read',
+      'maestros:write',
+      'users:manage',
+      'accounting:read',
+      'accounting:write',
     ],
   },
   vendedor: {
     label: 'Vendedor',
-    permissions: ['orders:create', 'invoices:create'],
+    permissions: ['orders:create', 'orders:dispatch', 'invoices:create', 'maestros:read'],
   },
   compras: {
     label: 'Compras',
-    permissions: ['purchases:*', 'stock:adjust'],
+    permissions: ['purchases:*', 'stock:adjust', 'maestros:read', 'maestros:write'],
   },
   tesoreria: {
     label: 'Tesorería',
-    permissions: ['payments:create', 'payments:*', 'invoices:fiscal'],
+    permissions: ['payments:create', 'payments:*', 'invoices:fiscal', 'reports:read', 'maestros:read'],
+  },
+  contador: {
+    label: 'Contador',
+    permissions: [
+      'accounting:read',
+      'accounting:write',
+      'accounting:close',
+      'reports:read',
+      'maestros:read',
+      'invoices:fiscal',
+    ],
   },
 };
 
@@ -41,7 +58,13 @@ export const PERMISSION_LABELS = {
   'invoices:create': 'Generar facturas internas',
   'invoices:fiscal': 'Emitir comprobantes fiscales (CAE)',
   'payments:create': 'Registrar cobros y pagos',
-  'users:manage': 'Administrar roles de usuarios',
+  'reports:read': 'Ver reportes y comisiones',
+  'maestros:read': 'Ver clientes, productos y proveedores',
+  'maestros:write': 'Crear y editar maestros',
+  'users:manage': 'Gestionar usuarios y auditoría',
+  'accounting:read': 'Ver plan de cuentas, asientos y libros',
+  'accounting:write': 'Registrar asientos contables',
+  'accounting:close': 'Cerrar el ejercicio contable',
 };
 
 export function getPermissionsForRole(rol) {

@@ -30,6 +30,14 @@ service cloud.firestore {
       return hasProfile();
     }
 
+    function canReadTesoreria() {
+      return hasRole(['admin', 'supervisor', 'tesoreria']);
+    }
+
+    function canReadAudit() {
+      return hasRole(['admin', 'supervisor']);
+    }
+
     // Una factura con CAE es inmutable en sus campos fiscales.
     // Se permiten cambios de cobro (saldoPendiente, estado) pero nunca
     // alterar cae, numeroFiscal, total, letra ni puntoVenta.
@@ -74,7 +82,8 @@ service cloud.firestore {
 
     match /clientes/{documentId} {
       allow read: if canReadBusiness();
-      allow write: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow create: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow update, delete: if hasRole(['admin', 'supervisor']);
     }
 
     match /productos/{documentId} {
@@ -109,17 +118,20 @@ service cloud.firestore {
 
     match /ventas/{documentId} {
       allow read: if canReadBusiness();
-      allow write: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow create: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow update, delete: if hasRole(['admin', 'supervisor']);
     }
 
     match /presupuestos/{documentId} {
       allow read: if canReadBusiness();
-      allow write: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow create: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow update, delete: if hasRole(['admin', 'supervisor']);
     }
 
     match /pedidos/{documentId} {
       allow read: if canReadBusiness();
-      allow write: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow create: if hasRole(['admin', 'supervisor', 'vendedor']);
+      allow update, delete: if hasRole(['admin', 'supervisor']);
     }
 
     match /remitos/{documentId} {
@@ -150,27 +162,27 @@ service cloud.firestore {
     }
 
     match /pagos/{documentId} {
-      allow read: if canReadBusiness();
+      allow read: if canReadTesoreria();
       allow write: if hasRole(['admin', 'supervisor', 'tesoreria']);
     }
 
     match /cuentas_tesoreria/{documentId} {
-      allow read: if canReadBusiness();
+      allow read: if canReadTesoreria();
       allow write: if hasRole(['admin', 'supervisor', 'tesoreria']);
     }
 
     match /movimientos_tesoreria/{documentId} {
-      allow read: if canReadBusiness();
+      allow read: if canReadTesoreria();
       allow write: if hasRole(['admin', 'supervisor', 'tesoreria']);
     }
 
     match /importaciones_bancarias/{documentId} {
-      allow read: if canReadBusiness();
+      allow read: if canReadTesoreria();
       allow write: if hasRole(['admin', 'supervisor', 'tesoreria']);
     }
 
     match /audit_log/{documentId} {
-      allow read: if canReadBusiness();
+      allow read: if canReadAudit();
       allow create: if hasProfile() && auditPayloadValido();
       allow update, delete: if false;
     }

@@ -12,11 +12,13 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -54,6 +56,18 @@ class AuditLog(Base):
 
 class Comprobante(Base):
     __tablename__ = "comprobantes"
+    __table_args__ = (
+        Index(
+            "uq_comprobante_fiscal",
+            "punto_venta",
+            "tipo_comprobante",
+            "letra",
+            "numero_fiscal",
+            unique=True,
+            postgresql_where=text("numero_fiscal IS NOT NULL"),
+            sqlite_where=text("numero_fiscal IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     numero_interno: Mapped[str] = mapped_column(String(32), unique=True, index=True)

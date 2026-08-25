@@ -62,8 +62,7 @@ export default function Ventas() {
     setCarrito(carrito.filter(item => item.productoId !== productoId));
   };
 
-  const calcularTotal = () =>
-    carrito.reduce((total, item) => total + (item.precio * item.cantidad), 0);
+  const calcularTotal = () => sumMoney(carrito.map((item) => mulMoney(item.precio, item.cantidad)));
 
   const handleSubmit = async () => {
     if (!selectedCliente || carrito.length === 0) return;
@@ -74,7 +73,7 @@ export default function Ventas() {
           productoId: item.productoId,
           cantidad: item.cantidad,
           precioUnitario: item.precio,
-          subtotal: item.precio * item.cantidad
+          subtotal: mulMoney(item.precio, item.cantidad)
         })),
         total: calcularTotal()
       });
@@ -152,7 +151,10 @@ export default function Ventas() {
             <button onClick={exportToExcel} className="btn-secondary">
               <Download size={18} className="text-emerald-500" /> Excel
             </button>
-            <button onClick={() => setShowModal(true)} className="btn-primary">
+            <button
+              onClick={() => setShowModal(true)}
+              className="btn-primary"
+            >
               <Plus size={18} /> Nueva Venta
             </button>
           </div>

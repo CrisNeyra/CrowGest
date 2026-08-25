@@ -8,6 +8,7 @@ import {
   isApiEnabled,
   crearComprobanteBorrador,
   emitirComprobanteFiscal as emitirComprobanteApi,
+  crearNotaCreditoFiscal as crearNotaCreditoApi,
 } from '../../api/comprobantesApi';
 import {
   TIPOS_COMPROBANTE,
@@ -105,30 +106,33 @@ export default function ComprobantesFiscalPanel({ facturaPreseleccionada, onPres
       // Si el backend está disponible, emitimos contra ARCA (WSFE) y usamos
       // el CAE real devuelto para persistirlo en Firestore.
       if (isApiEnabled()) {
-        const payloadItems = selectedFactura.items.map((item) => ({
-          producto_id: item.productoId,
-          cantidad: item.cantidad,
-          precio_unitario: item.precioUnitario,
-          subtotal: item.subtotal,
-          nombre: item.nombre,
-        }));
-        const borrador = await crearComprobanteBorrador({
-          cliente_id: selectedFactura.clienteId,
-          pedido_id: selectedFactura.pedidoId || null,
-          items: payloadItems,
-        });
-        const emitido = await emitirComprobanteApi(borrador.id, {
+        const looksApiId = /^[0-9a-f-]{36}$/i.test(String(selectedFactura.id));
+        let comprobanteId = selectedFactura.id;
+        if (!looksApiId) {
+          const payloadItems = (selectedFactura.items || []).map((item) => ({
+            producto_id: item.productoId || item.producto_id,
+            cantidad: item.cantidad,
+            precio_unitario: item.precioUnitario ?? item.precio_unitario,
+            subtotal: item.subtotal,
+            nombre: item.nombre,
+          }));
+          const borrador = await crearComprobanteBorrador({
+            cliente_id: selectedFactura.clienteId,
+            pedido_id: selectedFactura.pedidoId || null,
+            items: payloadItems,
+          });
+          comprobanteId = borrador.id;
+        }
+        const emitido = await emitirComprobanteApi(comprobanteId, {
           tipo_comprobante: tipoComprobante,
           letra,
           punto_venta: Number(puntoVenta),
           usar_cae_simulado: usarSimulado,
         });
-        if (emitido?.cae) {
-          caeFinal = emitido.cae;
-          caeVencimientoFinal = emitido.cae_vencimiento || caeVencimientoFinal;
-          usarSimuladoFinal = false;
-          origen = emitido.modo === 'simulated' ? 'backend simulado' : `ARCA (${emitido.modo})`;
-        }
+        toast.success(`Comprobante emitido — CAE ${emitido.cae}`);
+        setShowEmitModal(false);
+        window.dispatchEvent(new CustomEvent('crowgest-api-mutated'));
+        return;
       }
 
       const result = await emitirComprobanteFiscal(selectedFactura.id, {
@@ -155,6 +159,13 @@ export default function ComprobantesFiscalPanel({ facturaPreseleccionada, onPres
     if (!selectedFactura || !motivoNc.trim()) return;
     setSaving(true);
     try {
+      if (isApiEnabled()) {
+        const result = await crearNotaCreditoApi(selectedFactura.id, { motivo: motivoNc.trim() });
+        toast.success(`NC ${result.numero_interno || result.numero} generada`);
+        setShowNcModal(false);
+        window.dispatchEvent(new CustomEvent('crowgest-api-mutated'));
+        return;
+      }
       const result = await crearNotaCreditoFiscal(selectedFactura.id, { motivo: motivoNc.trim(), usarCaeSimulado: true });
       toast.success(`NC ${result.numero} generada`);
       setShowNcModal(false);

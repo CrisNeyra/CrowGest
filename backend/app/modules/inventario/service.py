@@ -9,7 +9,8 @@ from decimal import Decimal
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
-from app.core.exceptions import bad_request, not_found
+from app.core.exceptions import bad_request, forbidden, not_found
+from app.core.rbac import has_permission
 from app.modules.inventario.models import StockMovement
 from app.modules.inventario.repository import InventarioRepository
 from app.modules.inventario.schemas import (
@@ -22,10 +23,6 @@ from app.modules.ventas.repository import VentasRepository
 
 
 class InventarioService:
-    TIPOS_SALIDA = frozenset(
-        {"remito_venta", "venta_mostrador", "ajuste_manual", "reversa_remito"}
-    )
-
     def __init__(self, db: Session) -> None:
         self._db = db
         self._repo = InventarioRepository(db)
@@ -79,11 +76,11 @@ class InventarioService:
         if product is None:
             raise not_found("Producto no encontrado", "PRODUCT_NOT_FOUND")
 
-        delta = int(cantidad)
+        delta = Decimal(str(cantidad)).quantize(Decimal("0.0001"))
         if delta == 0:
             raise bad_request("La cantidad debe ser distinta de cero", "ZERO_QUANTITY")
 
-        stock_anterior = product.stock
+        stock_anterior = Decimal(str(product.stock or 0))
         stock_nuevo = stock_anterior + delta
 
         if stock_nuevo < 0 and not allow_negative:
@@ -92,7 +89,8 @@ class InventarioService:
                 "INSUFFICIENT_STOCK",
             )
 
-        stock_nuevo = max(0, stock_nuevo)
+        if stock_nuevo < 0:
+            stock_nuevo = Decimal("0")
         product.stock = stock_nuevo
 
         movement = StockMovement(
@@ -157,6 +155,8 @@ class InventarioService:
     def ajustar_stock_manual(
         self, data: AjusteStockSchema, user: CurrentUser
     ) -> AjusteStockResultSchema:
+        if not has_permission(user.permissions, "stock:adjust"):
+            raise forbidden("Sin permiso stock:adjust", "FORBIDDEN")
         movement = self.apply_stock_delta(
             producto_id=data.producto_id,
             cantidad=data.cantidad,

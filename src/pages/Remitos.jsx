@@ -19,6 +19,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import PageShell from '../components/ui/PageShell';
 import { useData } from '../context/DataContext';
+import { useVentas } from '../hooks/useVentas';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import DesvincularRemitoModal from '../components/ventas/DesvincularRemitoModal';
 
@@ -29,16 +30,14 @@ const estadoBadge = {
 
 export default function Remitos() {
   const {
-    remitos,
-    pedidos,
     facturas,
     clientes,
     productos,
-    emitirRemito,
     anularRemito,
     vincularFacturaARemito,
     desvincularFacturaDeRemito,
   } = useData();
+  const { remitos, pedidos, emitirRemito } = useVentas();
   const confirm = useConfirm();
 
   const [searchTerm, setSearchTerm] = useState('');

@@ -251,4 +251,112 @@ export async function emitirRemitoApi(pedidosInput, observaciones = '', extras =
   return mapRemitoFromApi(row);
 }
 
-export { mapPresupuestoFromApi, mapPedidoFromApi, mapRemitoFromApi };
+export function useCreatePresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ presupuesto, clientes = [] }) => createPresupuestoApi(presupuesto, clientes),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY }),
+  });
+}
+
+export function useAnularPresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => anularPresupuestoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY }),
+  });
+}
+
+export function useConvertirPresupuesto() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => convertirPresupuestoAPedidoApi(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PRESUPUESTOS_KEY });
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+    },
+  });
+}
+
+export function useCreatePedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pedido, clientes = [] }) => createPedidoApi(pedido, clientes),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useAutorizarPedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => autorizarPedidoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useCancelarPedido() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => cancelarPedidoApi(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: PEDIDOS_KEY }),
+  });
+}
+
+export function useEmitirRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pedido, observaciones = '' }) => emitirRemitoApi(pedido, observaciones),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: REMITOS_KEY });
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+    },
+  });
+}
+
+export async function fetchMostrador() {
+  const rows = await apiGet('/api/v1/ventas/mostrador');
+  return rows.map((row) => ({
+    id: row.id,
+    numero: row.numero,
+    clienteId: row.cliente_id,
+    total: Number(row.total ?? 0),
+    items: (row.items || []).map((item) => ({
+      productoId: item.producto_id || item.productoId,
+      cantidad: Number(item.cantidad ?? 0),
+      precioUnitario: Number(item.precio_unitario ?? item.precioUnitario ?? 0),
+      subtotal: Number(item.subtotal ?? 0),
+      nombre: item.nombre || '',
+    })),
+    pedidoId: row.pedido_id,
+    remitoId: row.remito_id,
+    estado: row.estado,
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function createMostradorApi(venta) {
+  const row = await apiPost('/api/v1/ventas/mostrador', {
+    cliente_id: venta.clienteId,
+    items: mapItemsToApi(venta.items),
+    observaciones: venta.observaciones || null,
+  });
+  return {
+    id: row.id,
+    numero: row.numero,
+    clienteId: row.cliente_id,
+    total: Number(row.total ?? 0),
+    items: (row.items || venta.items || []).map((item) => ({
+      productoId: item.producto_id || item.productoId,
+      cantidad: Number(item.cantidad ?? 0),
+      precioUnitario: Number(item.precio_unitario ?? item.precioUnitario ?? 0),
+      subtotal: Number(item.subtotal ?? 0),
+      nombre: item.nombre || '',
+    })),
+    pedidoId: row.pedido_id,
+    remitoId: row.remito_id,
+    estado: row.estado,
+    fecha: row.created_at,
+    createdAt: row.created_at,
+  };
+}
