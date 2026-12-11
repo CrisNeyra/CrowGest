@@ -15,6 +15,10 @@ class CuentaCreateSchema(BaseModel):
     saldo: Decimal = Field(default=Decimal("0"))
 
 
+class CuentaUpdateSchema(BaseModel):
+    activa: bool
+
+
 class CuentaReadSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

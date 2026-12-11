@@ -25,6 +25,10 @@ class AfipEmissionRequest:
     cae_vencimiento_manual: datetime | None = None
     doc_tipo: int = 99
     doc_nro: int = 0
+    cbte_asoc_tipo: str | None = None
+    cbte_asoc_letra: str | None = None
+    cbte_asoc_punto_venta: int | None = None
+    cbte_asoc_numero: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +49,20 @@ class AfipService:
     def __init__(self, settings: Settings | None = None, wsfe_client=None) -> None:
         self._settings = settings or get_settings()
         self._wsfe_client = wsfe_client
+
+    @property
+    def modo_real(self) -> bool:
+        return self._settings.afip_mode in ("homologacion", "production")
+
+    def ultimo_autorizado(self, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
+        client = self._get_wsfe_client()
+        return int(
+            client.ultimo_autorizado(
+                punto_venta=punto_venta,
+                tipo_comprobante=tipo_comprobante,
+                letra=letra,
+            )
+        )
 
     def emitir(self, request: AfipEmissionRequest) -> AfipEmissionResult:
         if self._settings.afip_mode == "simulated":
@@ -72,6 +90,10 @@ class AfipService:
             numero_fiscal=request.numero_fiscal,
             doc_tipo=request.doc_tipo,
             doc_nro=request.doc_nro,
+            cbte_asoc_tipo=request.cbte_asoc_tipo,
+            cbte_asoc_letra=request.cbte_asoc_letra,
+            cbte_asoc_punto_venta=request.cbte_asoc_punto_venta,
+            cbte_asoc_numero=request.cbte_asoc_numero,
         )
         return AfipEmissionResult(
             cae=result.cae,
@@ -100,4 +122,3 @@ class AfipService:
             numero_fiscal=numero_fiscal,
             modo="simulated",
         )
-

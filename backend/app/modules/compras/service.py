@@ -19,9 +19,11 @@ from app.modules.compras.models import (
     RemitoCompraComprobanteVinculo,
 )
 from app.modules.compras.schemas import (
+    AnularComprobanteProveedorSchema,
     CompraLineaSchema,
     ComprobanteProveedorCreateSchema,
     ComprobanteProveedorReadSchema,
+    ComprobanteProveedorUpdateSchema,
     OrdenCompraCreateSchema,
     OrdenCompraReadSchema,
     RemitoCompraCreateSchema,
@@ -30,6 +32,7 @@ from app.modules.compras.schemas import (
 from app.modules.contabilidad.service import ContabilidadService
 from app.modules.ctacte.service import apply_supplier_saldo
 from app.modules.inventario.service import InventarioService
+from app.modules.tesoreria.models import Pago
 from app.modules.ventas.repository import VentasRepository
 
 _Q = Decimal("0.0001")
@@ -415,6 +418,9 @@ class ComprasService:
             saldo_pendiente=total,
             items=items,
             estado="pendiente",
+            observaciones=data.observaciones,
+            fecha_emision=data.fecha_emision,
+            fecha_vencimiento=data.fecha_vencimiento,
         )
         self._db.add(comp)
         remito_ids = self._imputar_remitos(comp.id, data.proveedor_id, data.remito_ids)
@@ -430,3 +436,86 @@ class ComprasService:
         self._db.commit()
         self._db.refresh(comp)
         return self._leer_comprobante(comp)
+
+    def update_comprobante_proveedor(
+        self, comprobante_id: str, data: ComprobanteProveedorUpdateSchema, user: CurrentUser
+    ) -> ComprobanteProveedorReadSchema:
+        comp = self._db.get(ComprobanteProveedor, comprobante_id)
+        if comp is None:
+            raise not_found("Comprobante de proveedor no encontrado", "COMPROBANTE_NOT_FOUND")
+        if comp.estado == "anulado":
+            raise conflict("El comprobante está anulado", "COMPROBANTE_ANULADO")
+        if data.numero is not None and data.numero != comp.numero:
+            duplicado = self._db.scalar(
+                select(ComprobanteProveedor.id).where(
+                    ComprobanteProveedor.proveedor_id == comp.proveedor_id,
+                    ComprobanteProveedor.numero == data.numero,
+                    ComprobanteProveedor.id != comp.id,
+                )
+            )
+            if duplicado is not None:
+                raise conflict("Ese número ya existe para el proveedor", "NUMERO_DUPLICADO")
+            comp.numero = data.numero
+        if data.observaciones is not None:
+            comp.observaciones = data.observaciones
+        if data.fecha_emision is not None:
+            comp.fecha_emision = data.fecha_emision
+        if data.fecha_vencimiento is not None:
+            comp.fecha_vencimiento = data.fecha_vencimiento
+        self._audit(
+            user,
+            "comprobante_proveedor.actualizado",
+            "comprobante_proveedor",
+            comp.id,
+            {"numero": comp.numero},
+        )
+        self._db.commit()
+        self._db.refresh(comp)
+        return self._leer_comprobante(comp)
+
+    def anular_comprobante_proveedor(
+        self, comprobante_id: str, data: AnularComprobanteProveedorSchema, user: CurrentUser
+    ) -> ComprobanteProveedorReadSchema:
+        comp = self._db.get(ComprobanteProveedor, comprobante_id)
+        if comp is None:
+            raise not_found("Comprobante de proveedor no encontrado", "COMPROBANTE_NOT_FOUND")
+        if comp.estado == "anulado":
+            raise conflict("El comprobante ya está anulado", "COMPROBANTE_ANULADO")
+        vinculo = self._db.scalar(
+            select(RemitoCompraComprobanteVinculo.id).where(
+                RemitoCompraComprobanteVinculo.comprobante_id == comp.id,
+                RemitoCompraComprobanteVinculo.activo.is_(True),
+            )
+        )
+        if vinculo is not None:
+            raise conflict(
+                "El comprobante imputa un remito. Anulá el remito para revertir el stock",
+                "COMPROBANTE_IMPUTADO",
+            )
+        if self._tiene_pagos(comp.id):
+            raise conflict("No se puede anular un comprobante con pagos", "COMPROBANTE_CON_PAGOS")
+        apply_supplier_saldo(
+            self._db, comp.proveedor_id, -comp.total, concepto="comprobante_anulado"
+        )
+        ContabilidadService(self._db).estornar("comprobante_compra", comp.id, user.uid)
+        comp.estado = "anulado"
+        comp.saldo_pendiente = Decimal("0")
+        self._audit(
+            user,
+            "comprobante_proveedor.anulado",
+            "comprobante_proveedor",
+            comp.id,
+            {"motivo": data.motivo, "total": str(comp.total)},
+        )
+        self._db.commit()
+        self._db.refresh(comp)
+        return self._leer_comprobante(comp)
+
+    def _tiene_pagos(self, comprobante_id: str) -> bool:
+        pago = self._db.scalar(
+            select(Pago.id).where(
+                Pago.comprobante_proveedor_id == comprobante_id,
+                Pago.estado != "anulado",
+            )
+        )
+        return pago is not None

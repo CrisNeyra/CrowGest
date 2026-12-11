@@ -299,10 +299,16 @@ export default function ComprobantesFiscalPanel({ facturaPreseleccionada, onPres
                   <p>Neto: ${ivaPreview.neto.toFixed(2)} | IVA 21%: ${ivaPreview.iva.toFixed(2)}</p>
                 </div>
               )}
-              <label className="mt-4 flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={usarSimulado} onChange={(e) => setUsarSimulado(e.target.checked)} />
-                CAE simulado (desarrollo)
-              </label>
+              {isApiEnabled() ? (
+                <p className="mt-4 text-sm text-pastel-muted">
+                  El CAE lo asigna el servidor. En homologación o producción se pide a ARCA; en simulado queda de prueba.
+                </p>
+              ) : (
+                <label className="mt-4 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={usarSimulado} onChange={(e) => setUsarSimulado(e.target.checked)} />
+                  CAE simulado (desarrollo)
+                </label>
+              )}
               <button type="button" onClick={handleEmitir} disabled={saving} className="btn-primary mt-4 w-full">
                 {saving ? 'Emitiendo...' : 'Confirmar emisión'}
               </button>

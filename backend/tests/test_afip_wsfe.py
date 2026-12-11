@@ -4,17 +4,23 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 
+from app.core.exceptions import AppError
 from app.core.settings import Settings
 from app.modules.ventas.afip_service import AfipEmissionRequest, AfipService
 from app.modules.ventas.afip_wsfe import (
     WsfeCaeResult,
+    _extraer_token_sign,
+    _parse_wsfe_response,
+    armar_detalle_wsfe,
     codigo_comprobante_afip,
     desglosar_iva_21,
 )
+from app.modules.ventas.service import VentasService
 
 
 class _FakeWsfeClient:
@@ -83,6 +89,119 @@ def test_desglosar_iva_21_sin_float() -> None:
     assert neto == Decimal("1000.00")
     assert iva == Decimal("210.00")
     assert neto + iva == total
+
+
+def test_detalle_b_incluye_iva_y_condicion_final() -> None:
+    detalle = armar_detalle_wsfe(
+        tipo_comprobante="FB",
+        letra="B",
+        total=Decimal("121.00"),
+        numero_fiscal=8,
+        doc_tipo=99,
+        doc_nro=0,
+    )
+    assert detalle["ImpIVA"] == Decimal("21.00")
+    assert detalle["CondicionIVAReceptorId"] == 5
+    assert detalle["CbteDesde"] == 8
+    assert "CbtesAsoc" not in detalle
+
+
+def test_detalle_c_no_discrimina_iva() -> None:
+    detalle = armar_detalle_wsfe(
+        tipo_comprobante="FC",
+        letra="C",
+        total=Decimal("100.00"),
+        numero_fiscal=1,
+        doc_tipo=99,
+        doc_nro=0,
+    )
+    assert detalle["ImpIVA"] == Decimal("0.00")
+    assert detalle["ImpNeto"] == Decimal("100.00")
+    assert "Iva" not in detalle
+
+
+def test_detalle_nota_credito_cita_el_origen() -> None:
+    detalle = armar_detalle_wsfe(
+        tipo_comprobante="NC",
+        letra="B",
+        total=Decimal("121.00"),
+        numero_fiscal=1,
+        doc_tipo=99,
+        doc_nro=0,
+        cbte_asoc_tipo="FB",
+        cbte_asoc_letra="B",
+        cbte_asoc_punto_venta=1,
+        cbte_asoc_numero=8,
+    )
+    asociado = detalle["CbtesAsoc"]["CbteAsoc"][0]
+    assert asociado == {"Tipo": 6, "PtoVta": 1, "Nro": 8}
+
+
+def test_factura_a_sin_cuit_se_rechaza() -> None:
+    with pytest.raises(AppError) as exc:
+        armar_detalle_wsfe(
+            tipo_comprobante="FA",
+            letra="A",
+            total=Decimal("121.00"),
+            numero_fiscal=1,
+            doc_tipo=99,
+            doc_nro=0,
+        )
+    assert exc.value.code == "AFIP_DOC_INVALIDO"
+
+
+def test_wsfe_rechazado_expone_el_mensaje() -> None:
+    response = SimpleNamespace(
+        Errors=None,
+        FeDetResp=SimpleNamespace(
+            FECAEDetResponse=[
+                SimpleNamespace(
+                    Resultado="R",
+                    Observaciones=SimpleNamespace(
+                        Obs=[SimpleNamespace(Code=10016, Msg="numero no correlativo")]
+                    ),
+                )
+            ]
+        ),
+    )
+    with pytest.raises(AppError) as exc:
+        _parse_wsfe_response(response, 1)
+    assert exc.value.code == "AFIP_WSFE_RECHAZADO"
+    assert "10016" in exc.value.message
+
+
+def test_wsaa_extrae_token_y_sign() -> None:
+    xml = (
+        "<loginTicketResponse><credentials>"
+        "<token>abc</token><sign>xyz</sign>"
+        "</credentials></loginTicketResponse>"
+    )
+    assert _extraer_token_sign(xml) == ("abc", "xyz")
+
+
+def test_production_cambia_las_urls_de_homologacion() -> None:
+    settings = Settings(
+        environment="test",
+        afip_mode="production",
+        afip_wsaa_url="https://wsaahomo.afip.gov.ar/ws/services/LoginCms?wsdl",
+        afip_wsfe_url="https://wswhomo.afip.gov.ar/wsfev1/service.asmx?WSDL",
+    )
+    assert settings.afip_wsaa_url.startswith("https://wsaa.afip.gov.ar")
+    assert settings.afip_wsfe_url.startswith("https://servicios1.afip.gov.ar")
+
+
+def test_modo_real_usa_el_ultimo_numero_de_arca() -> None:
+    servicio = VentasService.__new__(VentasService)
+
+    class _Afip:
+        modo_real = True
+
+        def ultimo_autorizado(self, punto_venta: int, tipo: str, letra: str) -> int:
+            assert (punto_venta, tipo, letra) == (1, "FB", "B")
+            return 7
+
+    servicio._afip = _Afip()
+    assert servicio._resolver_numero_fiscal(1, "FB", "B") == 8
 
 
 def test_desglosar_iva_21_redondeo_centavos() -> None:

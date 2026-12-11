@@ -49,7 +49,7 @@ Guía para desplegar **CrowGest API** en [Render](https://render.com) con Postgr
 
 El script [`backend/scripts/render_start.sh`](../backend/scripts/render_start.sh) ejecuta `alembic upgrade head` antes de arrancar uvicorn.
 
-Head unico: `20261210_015`. Si una base local aplico la revision ramificada `20260824_008` (eliminada), hacer:
+Head unico: `20261210_016`. Si una base local aplico la revision ramificada `20260824_008` (eliminada), hacer:
 
 ```bash
 alembic stamp 20260819_012

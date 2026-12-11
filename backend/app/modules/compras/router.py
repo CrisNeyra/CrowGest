@@ -14,9 +14,11 @@ from app.modules.compras.extraccion import (
     extract_comprobante_from_text,
 )
 from app.modules.compras.schemas import (
+    AnularComprobanteProveedorSchema,
     AnularRemitoCompraSchema,
     ComprobanteProveedorCreateSchema,
     ComprobanteProveedorReadSchema,
+    ComprobanteProveedorUpdateSchema,
     OrdenCompraCreateSchema,
     OrdenCompraReadSchema,
     RemitoCompraCreateSchema,
@@ -112,6 +114,26 @@ def crear_comprobante_proveedor(
     user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> ComprobanteProveedorReadSchema:
     return service.create_comprobante_proveedor(data, user)
+
+
+@router.patch("/comprobantes/{comprobante_id}", response_model=ComprobanteProveedorReadSchema)
+def actualizar_comprobante_proveedor(
+    comprobante_id: str,
+    data: ComprobanteProveedorUpdateSchema,
+    service: ComprasService = Depends(_service),
+    user: CurrentUser = Depends(require_permission("purchases:create")),
+) -> ComprobanteProveedorReadSchema:
+    return service.update_comprobante_proveedor(comprobante_id, data, user)
+
+
+@router.post("/comprobantes/{comprobante_id}/anular", response_model=ComprobanteProveedorReadSchema)
+def anular_comprobante_proveedor(
+    comprobante_id: str,
+    data: AnularComprobanteProveedorSchema,
+    service: ComprasService = Depends(_service),
+    user: CurrentUser = Depends(require_permission("purchases:create")),
+) -> ComprobanteProveedorReadSchema:
+    return service.anular_comprobante_proveedor(comprobante_id, data, user)
 
 
 @router.post("/comprobantes/extraer", response_model=ComprobanteExtractedSchema)

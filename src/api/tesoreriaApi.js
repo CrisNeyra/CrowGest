@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiGet, apiPost } from './httpClient';
+import { apiGet, apiPatch, apiPost } from './httpClient';
 
 export function mapCuentaFromApi(row) {
   const saldo = Number(row.saldo ?? 0);
@@ -66,6 +66,13 @@ export async function createCuentaTesoreriaApi(cuenta) {
     nombre: cuenta.nombre,
     tipo: cuenta.tipo || 'caja',
     saldo: String(cuenta.saldoInicial ?? cuenta.saldo ?? 0),
+  });
+  return mapCuentaFromApi(row);
+}
+
+export async function updateCuentaTesoreriaApi(id, updates) {
+  const row = await apiPatch(`/api/v1/tesoreria/cuentas/${id}`, {
+    activa: updates.activa !== false,
   });
   return mapCuentaFromApi(row);
 }

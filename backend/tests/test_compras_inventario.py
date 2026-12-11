@@ -393,3 +393,57 @@ def test_comprobante_proveedor_imputa_varios_remitos(client: TestClient) -> None
     productos = client.get("/api/v1/maestros/productos").json()
     stock = next(p for p in productos if p["id"] == producto.id)
     assert Decimal(str(stock["stock"])) == Decimal("10")
+
+
+def test_comprobante_proveedor_se_edita_y_anula_por_api(client: TestClient) -> None:
+    from app.core.db import SessionLocal
+    from app.modules.maestros.models import Supplier
+
+    db = SessionLocal()
+    maestros = MaestrosService(db)
+    proveedor = maestros.create_supplier(SupplierCreateSchema(nombre="Prov Anula"))
+    db.close()
+
+    creado = client.post(
+        "/api/v1/compras/comprobantes",
+        json={
+            "proveedor_id": proveedor.id,
+            "numero": "A-1",
+            "tipo": "FA",
+            "total": "100",
+            "observaciones": "original",
+            "fecha_emision": "2026-12-01",
+        },
+    )
+    assert creado.status_code == 201
+    comp_id = creado.json()["id"]
+
+    editado = client.patch(
+        f"/api/v1/compras/comprobantes/{comp_id}",
+        json={"numero": "A-2", "observaciones": "corregido", "fecha_vencimiento": "2026-12-20"},
+    )
+    assert editado.status_code == 200
+    assert editado.json()["numero"] == "A-2"
+    assert editado.json()["observaciones"] == "corregido"
+    assert editado.json()["fecha_vencimiento"] == "2026-12-20"
+
+    anulado = client.post(
+        f"/api/v1/compras/comprobantes/{comp_id}/anular",
+        json={"motivo": "carga duplicada"},
+    )
+    assert anulado.status_code == 200
+    assert anulado.json()["estado"] == "anulado"
+    assert Decimal(str(anulado.json()["saldo_pendiente"])) == Decimal("0")
+
+    db = SessionLocal()
+    saldo = db.get(Supplier, proveedor.id)
+    assert saldo is not None
+    assert Decimal(str(saldo.saldo)) == Decimal("0")
+    db.close()
+
+    otra = client.post(
+        f"/api/v1/compras/comprobantes/{comp_id}/anular",
+        json={"motivo": "de nuevo"},
+    )
+    assert otra.status_code == 409
+    assert otra.json()["code"] == "COMPROBANTE_ANULADO"

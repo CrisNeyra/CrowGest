@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiGet, apiPost } from './httpClient';
+import { apiGet, apiPatch, apiPost } from './httpClient';
 
 function mapItemsFromApi(items = []) {
   return items.map((item) => ({
@@ -59,6 +59,10 @@ export function mapComprobanteProveedorFromApi(row) {
   return {
     id: row.id,
     numero: row.numero,
+    numeroProveedor: row.numero,
+    observaciones: row.observaciones || '',
+    fechaEmision: row.fecha_emision || '',
+    fechaVencimiento: row.fecha_vencimiento || '',
     proveedorId: row.proveedor_id,
     tipo: row.tipo,
     total: Number(row.total ?? 0),
@@ -130,6 +134,30 @@ export async function createComprobanteProveedorApi(comprobante) {
     items: mapItemsToApi(comprobante.items || []),
     total: String(comprobante.total ?? 0),
     remito_ids: comprobante.remitoIds || comprobante.remitoCompraIds || [],
+    observaciones: comprobante.observaciones || null,
+    fecha_emision: comprobante.fechaEmision ? String(comprobante.fechaEmision).slice(0, 10) : null,
+    fecha_vencimiento: comprobante.fechaVencimiento
+      ? String(comprobante.fechaVencimiento).slice(0, 10)
+      : null,
+  });
+  return mapComprobanteProveedorFromApi(row);
+}
+
+export async function updateComprobanteProveedorApi(id, updates) {
+  const row = await apiPatch(`/api/v1/compras/comprobantes/${id}`, {
+    numero: updates.numeroProveedor || updates.numero || undefined,
+    observaciones: updates.observaciones ?? null,
+    fecha_emision: updates.fechaEmision ? String(updates.fechaEmision).slice(0, 10) : null,
+    fecha_vencimiento: updates.fechaVencimiento
+      ? String(updates.fechaVencimiento).slice(0, 10)
+      : null,
+  });
+  return mapComprobanteProveedorFromApi(row);
+}
+
+export async function anularComprobanteProveedorApi(id, motivo) {
+  const row = await apiPost(`/api/v1/compras/comprobantes/${id}/anular`, {
+    motivo: motivo || 'Anulación',
   });
   return mapComprobanteProveedorFromApi(row);
 }

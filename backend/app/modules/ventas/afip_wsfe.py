@@ -20,8 +20,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from datetime import UTC as _UTC
-
 from app.core.exceptions import AppError, bad_request, service_unavailable
 from app.core.resilience import with_retries
 from app.core.settings import Settings
@@ -55,6 +53,81 @@ def desglosar_iva_21(total: Decimal) -> tuple[Decimal, Decimal, Decimal]:
     return total_q, neto, iva
 
 
+def condicion_iva_receptor(letra: str, doc_tipo: int) -> int:
+    """1 responsable inscripto, 5 consumidor final, 6 monotributo."""
+
+    if letra.upper() == "A":
+        if doc_tipo != 80:
+            raise bad_request("La factura A exige CUIT del receptor", "AFIP_DOC_INVALIDO")
+        return 1
+    if doc_tipo == 80:
+        return 6
+    return 5
+
+
+def armar_detalle_wsfe(
+    *,
+    tipo_comprobante: str,
+    letra: str,
+    total: Decimal,
+    numero_fiscal: int,
+    doc_tipo: int,
+    doc_nro: int,
+    cbte_asoc_tipo: str | None = None,
+    cbte_asoc_letra: str | None = None,
+    cbte_asoc_punto_venta: int | None = None,
+    cbte_asoc_numero: int | None = None,
+) -> dict[str, object]:
+    """Arma el FECAEDetRequest que ARCA acepta según la letra."""
+
+    if tipo_comprobante.upper() == "NC" and not cbte_asoc_tipo:
+        raise bad_request(
+            "La nota de crédito debe citar el comprobante de origen",
+            "AFIP_ASOC_INVALIDO",
+        )
+    if letra.upper() == "C":
+        total_q = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        neto = total_q
+        iva = Decimal("0.00")
+    else:
+        total_q, neto, iva = desglosar_iva_21(total)
+    detalle: dict[str, object] = {
+        "Concepto": 1,
+        "DocTipo": doc_tipo,
+        "DocNro": doc_nro,
+        "CbteDesde": numero_fiscal,
+        "CbteHasta": numero_fiscal,
+        "CbteFch": datetime.now(UTC).strftime("%Y%m%d"),
+        "ImpTotal": total_q,
+        "ImpTotConc": Decimal("0.00"),
+        "ImpNeto": neto,
+        "ImpOpEx": Decimal("0.00"),
+        "ImpIVA": iva,
+        "ImpTrib": Decimal("0.00"),
+        "MonId": "PES",
+        "MonCotiz": Decimal("1"),
+        "CondicionIVAReceptorId": condicion_iva_receptor(letra, doc_tipo),
+    }
+    if letra.upper() != "C":
+        detalle["Iva"] = {"AlicIva": [{"Id": 5, "BaseImp": neto, "Importe": iva}]}
+    if cbte_asoc_tipo:
+        if not cbte_asoc_letra or not cbte_asoc_punto_venta or not cbte_asoc_numero:
+            raise bad_request(
+                "La nota de crédito debe citar el comprobante de origen",
+                "AFIP_ASOC_INVALIDO",
+            )
+        detalle["CbtesAsoc"] = {
+            "CbteAsoc": [
+                {
+                    "Tipo": codigo_comprobante_afip(cbte_asoc_tipo, cbte_asoc_letra),
+                    "PtoVta": cbte_asoc_punto_venta,
+                    "Nro": cbte_asoc_numero,
+                }
+            ]
+        }
+    return detalle
+
+
 def codigo_comprobante_afip(tipo_comprobante: str, letra: str) -> int:
     codigo = TIPO_AFIP_POR_LETRA.get((tipo_comprobante.upper(), letra.upper()))
     if codigo is None:
@@ -80,7 +153,7 @@ class WsaaClient:
         exp = (now + timedelta(hours=12)).strftime("%Y-%m-%dT%H:%M:%S")
         return (
             '<?xml version="1.0" encoding="UTF-8"?>'
-            "<loginTicketRequest version=\"1.0\">"
+            '<loginTicketRequest version="1.0">'
             f"<header><uniqueId>{unique_id}</uniqueId>"
             f"<generationTime>{gen}</generationTime>"
             f"<expirationTime>{exp}</expirationTime></header>"
@@ -152,7 +225,7 @@ class WsaaClient:
                 "AFIP_WSAA_UNAVAILABLE",
             ) from exc
 
-        cache.set(token, sign, expires_at=datetime.now(_UTC) + timedelta(hours=11))
+        cache.set(token, sign, expires_at=datetime.now(UTC) + timedelta(hours=11))
         return token, sign
 
 
@@ -185,6 +258,10 @@ class WsfeClient:
         numero_fiscal: int,
         doc_tipo: int = 99,
         doc_nro: int = 0,
+        cbte_asoc_tipo: str | None = None,
+        cbte_asoc_letra: str | None = None,
+        cbte_asoc_punto_venta: int | None = None,
+        cbte_asoc_numero: int | None = None,
     ) -> WsfeCaeResult:
         try:
             from zeep import Client
@@ -197,26 +274,18 @@ class WsfeClient:
         token, sign = self._wsaa.login()
         cbte_tipo = codigo_comprobante_afip(tipo_comprobante, letra)
         cuit = int(self._settings.afip_cuit)
-        hoy = datetime.now(UTC).strftime("%Y%m%d")
-        total_q, neto, iva = desglosar_iva_21(total)
-
-        detalle = {
-            "Concepto": 1,
-            "DocTipo": doc_tipo,
-            "DocNro": doc_nro,
-            "CbteDesde": numero_fiscal,
-            "CbteHasta": numero_fiscal,
-            "CbteFch": hoy,
-            "ImpTotal": total_q,
-            "ImpTotConc": 0,
-            "ImpNeto": neto,
-            "ImpOpEx": 0,
-            "ImpIVA": iva,
-            "ImpTrib": 0,
-            "MonId": "PES",
-            "MonCotiz": 1,
-            "Iva": {"AlicIva": [{"Id": 5, "BaseImp": neto, "Importe": iva}]},
-        }
+        detalle = armar_detalle_wsfe(
+            tipo_comprobante=tipo_comprobante,
+            letra=letra,
+            total=total,
+            numero_fiscal=numero_fiscal,
+            doc_tipo=doc_tipo,
+            doc_nro=doc_nro,
+            cbte_asoc_tipo=cbte_asoc_tipo,
+            cbte_asoc_letra=cbte_asoc_letra,
+            cbte_asoc_punto_venta=cbte_asoc_punto_venta,
+            cbte_asoc_numero=cbte_asoc_numero,
+        )
         cabecera = {"CantReg": 1, "PtoVta": punto_venta, "CbteTipo": cbte_tipo}
         request = {"FeCabReq": cabecera, "FeDetReq": {"FECAEDetRequest": [detalle]}}
         auth = {"Token": token, "Sign": sign, "Cuit": cuit}
@@ -237,6 +306,44 @@ class WsfeClient:
 
         return _parse_wsfe_response(response, numero_fiscal)
 
+    def ultimo_autorizado(self, *, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
+        """FECompUltimoAutorizado. El próximo comprobante es este número + 1."""
+
+        try:
+            from zeep import Client
+        except ImportError as exc:  # pragma: no cover
+            raise bad_request("Falta 'zeep' para invocar WSFE", "AFIP_DEP_FALTANTE") from exc
+
+        if not self._settings.afip_cuit:
+            raise bad_request("Configure AFIP_CUIT para WSFE", "AFIP_CUIT_FALTANTE")
+
+        token, sign = self._wsaa.login()
+        cbte_tipo = codigo_comprobante_afip(tipo_comprobante, letra)
+        auth = {"Token": token, "Sign": sign, "Cuit": int(self._settings.afip_cuit)}
+
+        def _do_ultimo():
+            client = Client(self._settings.afip_wsfe_url, transport=_zeep_transport())
+            return client.service.FECompUltimoAutorizado(
+                Auth=auth,
+                PtoVta=punto_venta,
+                CbteTipo=cbte_tipo,
+            )
+
+        try:
+            response = with_retries(_do_ultimo)
+        except AppError:
+            raise
+        except Exception as exc:
+            raise service_unavailable(
+                "WSFE no disponible. Reintentá la emisión en unos minutos.",
+                "AFIP_WSFE_UNAVAILABLE",
+            ) from exc
+        errores = getattr(response, "Errors", None)
+        if errores is not None and getattr(errores, "Err", None):
+            err = errores.Err[0]
+            raise bad_request(f"WSFE: {err.Msg} (cod {err.Code})", "AFIP_WSFE_RECHAZADO")
+        return int(response.CbteNro)
+
 
 def _zeep_transport():
     """Transport zeep con timeout para evitar bloqueos indefinidos."""
@@ -248,6 +355,10 @@ def _zeep_transport():
 
 
 def _parse_wsfe_response(response, numero_fiscal: int) -> WsfeCaeResult:
+    errores = getattr(response, "Errors", None)
+    if errores is not None and getattr(errores, "Err", None):
+        err = errores.Err[0]
+        raise bad_request(f"WSFE: {err.Msg} (cod {err.Code})", "AFIP_WSFE_RECHAZADO")
     detalle = response.FeDetResp.FECAEDetResponse[0]
     resultado = detalle.Resultado
     if resultado != "A":

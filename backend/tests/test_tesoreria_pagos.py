@@ -153,6 +153,20 @@ def test_anular_pago_restaura_saldo(client: TestClient) -> None:
     assert again.status_code == 400
 
 
+def test_cuenta_se_desactiva_por_api(client: TestClient) -> None:
+    cuenta = client.post(
+        "/api/v1/tesoreria/cuentas",
+        json={"nombre": "Caja chica", "tipo": "caja", "saldo": "0"},
+    )
+    assert cuenta.status_code == 201
+    actualizada = client.patch(
+        f"/api/v1/tesoreria/cuentas/{cuenta.json()['id']}",
+        json={"activa": False},
+    )
+    assert actualizada.status_code == 200
+    assert actualizada.json()["activa"] is False
+
+
 def test_conciliar_movimiento_toggle(client: TestClient) -> None:
     cuenta = client.post(
         "/api/v1/tesoreria/cuentas",

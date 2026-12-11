@@ -18,6 +18,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     version: str
     environment: str
+    afip_mode: str
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -28,4 +29,5 @@ def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
         status="ok",
         version=settings.app_version,
         environment=settings.environment,
+        afip_mode=settings.afip_mode,
     )

@@ -15,6 +15,7 @@ def test_health_returns_ok(client: TestClient) -> None:
     assert body["status"] == "ok"
     assert body["version"] == __version__
     assert body["environment"] == "test"
+    assert body["afip_mode"] == "simulated"
 
 
 def test_openapi_is_served(client: TestClient) -> None:

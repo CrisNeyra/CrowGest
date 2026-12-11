@@ -142,6 +142,11 @@ class VentasService:
         self._db.refresh(comp)
         return ComprobanteReadSchema.model_validate(comp)
 
+    def _resolver_numero_fiscal(self, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
+        if self._afip.modo_real:
+            return self._afip.ultimo_autorizado(punto_venta, tipo_comprobante, letra) + 1
+        return self._repo.next_numero_fiscal(punto_venta, tipo_comprobante, letra)
+
     def emitir_comprobante_fiscal(
         self,
         comprobante_id: uuid.UUID,
@@ -168,7 +173,7 @@ class VentasService:
             )
 
         doc_tipo, doc_nro = documento_receptor(customer.cuit, customer.dni)
-        secuencial = self._repo.next_numero_fiscal(
+        secuencial = self._resolver_numero_fiscal(
             data.punto_venta, data.tipo_comprobante, data.letra
         )
         numero_str = str(secuencial).zfill(8)
@@ -406,7 +411,8 @@ class VentasService:
         total = _q(sum((_q(linea.get("subtotal")) for linea in lineas), Decimal("0")))
         if total <= 0:
             raise bad_request("La nota de crédito no tiene importe", "NC_SIN_PENDIENTE")
-        self._exigir_cliente(origen.cliente_id)
+        customer = self._exigir_cliente(origen.cliente_id)
+        doc_tipo, doc_nro = documento_receptor(customer.cuit, customer.dni)
 
         nc = self._repo.create_comprobante(
             numero_interno=self._repo.next_numero_interno(),
@@ -420,7 +426,7 @@ class VentasService:
         nc.es_nota_credito = True
         nc.comprobante_origen_id = origen.id
         nc.saldo_pendiente = Decimal("0")
-        secuencial = self._repo.next_numero_fiscal(origen.punto_venta, "NC", origen.letra)
+        secuencial = self._resolver_numero_fiscal(origen.punto_venta, "NC", origen.letra)
         numero_str = str(secuencial).zfill(8)
         nc.tipo_comprobante = "NC"
         nc.letra = origen.letra
@@ -435,6 +441,12 @@ class VentasService:
                 total=total,
                 cliente_id=origen.cliente_id,
                 cae_manual=None,
+                doc_tipo=doc_tipo,
+                doc_nro=doc_nro,
+                cbte_asoc_tipo=origen.tipo_comprobante,
+                cbte_asoc_letra=origen.letra,
+                cbte_asoc_punto_venta=origen.punto_venta,
+                cbte_asoc_numero=int(str(origen.numero_fiscal or "0").lstrip("0") or "0"),
             )
         )
         now = datetime.now(UTC)

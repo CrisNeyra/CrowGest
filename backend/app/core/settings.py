@@ -117,6 +117,11 @@ class Settings(BaseSettings):
             raise ValueError("FIREBASE_CREDENTIALS_JSON es obligatorio con auth activo")
         if self.environment == "production" and self.afip_mode == "simulated":
             raise ValueError("AFIP_MODE=simulated no esta permitido en production")
+        if self.afip_mode == "production":
+            if "wsaahomo" in self.afip_wsaa_url:
+                self.afip_wsaa_url = "https://wsaa.afip.gov.ar/ws/services/LoginCms?wsdl"
+            if "wswhomo" in self.afip_wsfe_url:
+                self.afip_wsfe_url = "https://servicios1.afip.gov.ar/wsfev1/service.asmx?WSDL"
         if (
             self.environment != "test"
             and self.afip_mode in ("homologacion", "production")

@@ -19,6 +19,7 @@ from app.modules.tesoreria.models import CuentaTesoreria, MovimientoTesoreria, P
 from app.modules.tesoreria.schemas import (
     CuentaCreateSchema,
     CuentaReadSchema,
+    CuentaUpdateSchema,
     ImportacionCreateSchema,
     ImportacionReadSchema,
     MovimientoCreateSchema,
@@ -49,6 +50,15 @@ class TesoreriaService:
             activa=True,
         )
         self._db.add(cuenta)
+        self._db.commit()
+        self._db.refresh(cuenta)
+        return CuentaReadSchema.model_validate(cuenta)
+
+    def update_cuenta(self, cuenta_id: str, data: CuentaUpdateSchema) -> CuentaReadSchema:
+        cuenta = self._db.get(CuentaTesoreria, cuenta_id)
+        if cuenta is None:
+            raise not_found("Cuenta no encontrada", "CUENTA_NOT_FOUND")
+        cuenta.activa = data.activa
         self._db.commit()
         self._db.refresh(cuenta)
         return CuentaReadSchema.model_validate(cuenta)

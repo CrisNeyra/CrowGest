@@ -77,7 +77,7 @@ uv run python scripts/migrate_firestore_to_pg.py --input export.json
 | Staging | Vercel (`VITE_DATA_SOURCE=api`) | Render `ENVIRONMENT=staging`, `AFIP_MODE=simulated` | Postgres Render |
 | Producción fiscal | Vercel + `VITE_API_URL` | Render `ENVIRONMENT=production` + certs AFIP | Postgres Render |
 
-Head Alembic vigente: `20261210_015`.
+Head Alembic vigente: `20261210_016`.
 
 ## Fases siguientes (prioridad media/baja)
 

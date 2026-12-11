@@ -17,6 +17,7 @@ from app.modules.tesoreria.conciliacion_ai import (
 from app.modules.tesoreria.schemas import (
     CuentaCreateSchema,
     CuentaReadSchema,
+    CuentaUpdateSchema,
     ImportacionCreateSchema,
     ImportacionReadSchema,
     MovimientoCreateSchema,
@@ -52,6 +53,16 @@ def crear_cuenta(
     _user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> CuentaReadSchema:
     return service.create_cuenta(data)
+
+
+@router.patch("/cuentas/{cuenta_id}", response_model=CuentaReadSchema)
+def actualizar_cuenta(
+    cuenta_id: str,
+    data: CuentaUpdateSchema,
+    service: TesoreriaService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("payments:create")),
+) -> CuentaReadSchema:
+    return service.update_cuenta(cuenta_id, data)
 
 
 @router.get("/movimientos", response_model=list[MovimientoReadSchema])

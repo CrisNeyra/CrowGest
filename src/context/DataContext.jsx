@@ -74,11 +74,14 @@ import {
   anularRemitoCompraApi,
   createRemitoCompraApi,
   createComprobanteProveedorApi,
+  updateComprobanteProveedorApi,
+  anularComprobanteProveedorApi,
 } from '../api/comprasApi';
 import {
   anularPagoApi,
   conciliarMovimientoApi,
   createCuentaTesoreriaApi,
+  updateCuentaTesoreriaApi,
   createImportacionBancariaApi,
   createMovimientoTesoreriaApi,
   createPagoApi,
@@ -188,6 +191,7 @@ export function DataProvider({ children }) {
   const { buildAuditLog, auditInBatch } = createAuditHelpers(currentUser);
 
   const registrarAuditoria = async (payload) => {
+    assertNotApiOnlyFirestore();
     await addDoc(collection(db, 'audit_log'), buildAuditLog(payload));
   };
 
@@ -1252,6 +1256,7 @@ export function DataProvider({ children }) {
 
   // ================= FACTURAS =================
   const addFactura = async (factura) => {
+    assertNotApiOnlyFirestore();
     const newFactura = {
       ...factura,
       numero: `F-${String(data.facturas.length + 1).padStart(6, '0')}`,
@@ -1756,6 +1761,14 @@ export function DataProvider({ children }) {
 
   const updateComprobanteProveedor = async (id, updates) => {
     assertPermission(getActivePermissions(), 'purchases:create');
+    if (isApiDataSource()) {
+      const updated = await updateComprobanteProveedorApi(id, updates);
+      setData((prev) => ({
+        ...prev,
+        comprobantesProveedor: prev.comprobantesProveedor.map((c) => (c.id === id ? updated : c)),
+      }));
+      return updated;
+    }
     const comprobante = data.comprobantesProveedor.find((c) => c.id === id);
     if (!comprobante || comprobante.estado === 'anulado') {
       throw new Error('Comprobante no disponible para editar');
@@ -1782,6 +1795,14 @@ export function DataProvider({ children }) {
 
   const anularComprobanteProveedor = async (id, motivo = '') => {
     assertPermission(getActivePermissions(), 'purchases:create');
+    if (isApiDataSource()) {
+      const updated = await anularComprobanteProveedorApi(id, motivo);
+      setData((prev) => ({
+        ...prev,
+        comprobantesProveedor: prev.comprobantesProveedor.map((c) => (c.id === id ? updated : c)),
+      }));
+      return updated;
+    }
     const comprobante = data.comprobantesProveedor.find((c) => c.id === id);
     if (!comprobante || comprobante.estado === 'anulado') {
       throw new Error('Comprobante no disponible para anular');
@@ -2078,6 +2099,7 @@ export function DataProvider({ children }) {
   };
 
   const updateFactura = async (id, updates) => {
+    assertNotApiOnlyFirestore();
     const factura = data.facturas.find((f) => f.id === id);
     if (factura?.bloqueado) {
       throw new Error('El comprobante fiscal está bloqueado y no puede modificarse');
@@ -2652,6 +2674,14 @@ export function DataProvider({ children }) {
 
   const updateCuentaTesoreria = async (id, updates) => {
     assertPermission(getActivePermissions(), 'payments:create');
+    if (isApiDataSource()) {
+      const updated = await updateCuentaTesoreriaApi(id, updates);
+      setData((prev) => ({
+        ...prev,
+        cuentasTesoreria: prev.cuentasTesoreria.map((c) => (c.id === id ? updated : c)),
+      }));
+      return updated;
+    }
     await updateDoc(doc(db, 'cuentas_tesoreria', id), {
       ...updates,
       updatedAt: new Date().toISOString(),
@@ -2902,6 +2932,7 @@ export function DataProvider({ children }) {
 
   // ================= MOVIMIENTOS =================
   const addMovimiento = async (movimiento) => {
+    assertNotApiOnlyFirestore();
     const newMovimiento = {
       ...movimiento,
       fecha: new Date().toISOString()
@@ -2938,6 +2969,7 @@ export function DataProvider({ children }) {
 
   // ================= MIGRACIÓN =================
   const migrateToFirebase = async () => {
+    assertNotApiOnlyFirestore();
     const saved = localStorage.getItem('crowgest_data');
     if (!saved) return;
     

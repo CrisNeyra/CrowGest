@@ -77,6 +77,20 @@ class ComprobanteProveedorCreateSchema(BaseModel):
     items: list[CompraLineaSchema] = Field(default_factory=list)
     total: Decimal = Field(ge=0)
     remito_ids: list[str] = Field(default_factory=list)
+    observaciones: str | None = Field(default=None, max_length=2000)
+    fecha_emision: str | None = Field(default=None, max_length=10)
+    fecha_vencimiento: str | None = Field(default=None, max_length=10)
+
+
+class ComprobanteProveedorUpdateSchema(BaseModel):
+    numero: str | None = Field(default=None, min_length=1, max_length=32)
+    observaciones: str | None = Field(default=None, max_length=2000)
+    fecha_emision: str | None = Field(default=None, max_length=10)
+    fecha_vencimiento: str | None = Field(default=None, max_length=10)
+
+
+class AnularComprobanteProveedorSchema(BaseModel):
+    motivo: str = Field(min_length=3, max_length=500)
 
 
 class ComprobanteProveedorReadSchema(BaseModel):
@@ -90,6 +104,9 @@ class ComprobanteProveedorReadSchema(BaseModel):
     saldo_pendiente: Decimal
     items: list[dict[str, Any]]
     estado: str
+    observaciones: str | None = None
+    fecha_emision: str | None = None
+    fecha_vencimiento: str | None = None
     remito_ids: list[str] = Field(default_factory=list)
     orden_ids: list[str] = Field(default_factory=list)
     created_at: datetime

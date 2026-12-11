@@ -62,6 +62,9 @@ class ComprobanteProveedor(Base):
     saldo_pendiente: Mapped[Decimal] = mapped_column(Numeric(18, 4))
     items: Mapped[list[dict[str, Any]]] = mapped_column(JsonType)
     estado: Mapped[str] = mapped_column(String(24), default="pendiente")
+    observaciones: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fecha_emision: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    fecha_vencimiento: Mapped[str | None] = mapped_column(String(10), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
