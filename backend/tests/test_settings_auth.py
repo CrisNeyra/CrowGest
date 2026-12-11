@@ -48,6 +48,17 @@ def test_firebase_required_in_production() -> None:
     raise AssertionError("production sin Firebase deberia fallar")
 
 
+def test_afip_simulated_allowed_in_staging() -> None:
+    settings = Settings(
+        environment="staging",
+        auth_disabled=False,
+        firebase_credentials_json="{}",
+        afip_mode="simulated",
+    )
+    assert settings.environment == "staging"
+    assert settings.afip_mode == "simulated"
+
+
 def test_afip_simulated_rejected_in_production() -> None:
     try:
         Settings(

@@ -80,3 +80,42 @@ export async function apiPatch(path, body) {
 export async function apiDelete(path) {
   return apiFetch(path, { method: 'DELETE' });
 }
+
+function filenameFromDisposition(header) {
+  if (!header) return 'reporte.bin';
+  const utf = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf?.[1]) {
+    try {
+      return decodeURIComponent(utf[1]);
+    } catch {
+      return utf[1];
+    }
+  }
+  const ascii = header.match(/filename="?([^";]+)"?/i);
+  return ascii?.[1] || 'reporte.bin';
+}
+
+export async function apiGetBlob(path) {
+  if (!API_BASE) {
+    throw new ApiError('VITE_API_URL no configurada', { code: 'API_NOT_CONFIGURED' });
+  }
+  const headers = await authHeaders();
+  delete headers['Content-Type'];
+  const response = await fetch(`${API_BASE}${path}`, { method: 'GET', headers });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw parseErrorResponse(data, response.status);
+  }
+  const blob = await response.blob();
+  return { blob, filename: filenameFromDisposition(response.headers.get('Content-Disposition')) };
+}
+
+export function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+

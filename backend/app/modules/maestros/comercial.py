@@ -110,7 +110,7 @@ class ComercialService:
         self, item_id: str, data: TipoComprobanteUpdateSchema
     ) -> TipoComprobanteReadSchema:
         payload = data.model_dump(exclude_unset=True)
-        if "codigo" in payload and payload["codigo"]:
+        if payload.get("codigo"):
             payload["codigo"] = str(payload["codigo"]).upper()
         row = self._get(TipoComprobante, item_id, "TIPO_NOT_FOUND")
         for key, value in payload.items():

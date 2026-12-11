@@ -81,6 +81,10 @@ class RemitoCreateSchema(BaseModel):
     fecha: datetime | None = None
 
 
+class AnularRemitoSchema(BaseModel):
+    motivo: str | None = Field(default=None, max_length=500)
+
+
 class RemitoReadSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,6 +99,7 @@ class RemitoReadSchema(BaseModel):
     observaciones: str | None
     estado: str
     stock_revertido: bool
+    factura_ids: list[str] = Field(default_factory=list)
     fecha_emision: datetime | None = None
     created_at: datetime
 

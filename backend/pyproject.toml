@@ -70,14 +70,19 @@ ignore = [
 "alembic/*" = ["E501", "ARG001", "I001", "RUF100", "F401"]
 "scripts/*" = ["I001", "PLC0415", "RUF100", "F401", "T201"]
 "app/core/auth.py" = ["PLC0415", "PLW0603"]
+"app/core/firebase_claims.py" = ["PLC0415"]
+"app/core/cuit.py" = ["PLR2004"]
 "app/core/db.py" = ["PLC0415", "F401", "I001"]
+"app/modules/maestros/schemas.py" = ["PLR2004"]
 "app/modules/ventas/afip_docs.py" = ["PLR2004"]
+"app/modules/ventas/afip_service.py" = ["PLC0415", "PLR2004"]
 "app/modules/ventas/models.py" = ["UP042"]
 "app/core/resilience.py" = ["UP047"]
 "app/modules/compras/extraccion.py" = ["PLR2004"]
 "app/modules/tesoreria/conciliacion_ai.py" = ["PLR2004"]
 "app/modules/ventas/afip_wsfe.py" = ["PLC0415", "I001", "PLR2004"]
-"app/modules/ventas/afip_service.py" = ["PLC0415", "PLR2004"]
+"app/modules/reportes/service.py" = ["PLR0912", "PLR0915"]
+"app/modules/reportes/export_files.py" = ["E501", "PLR2004"]
 "app/modules/ventas/wsaa_token_cache.py" = ["PLC0415"]
 
 [tool.mypy]
@@ -100,7 +105,7 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-addopts = "-q --strict-markers --tb=short --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov-report=term-missing --cov-fail-under=80"
+addopts = "-q --strict-markers --tb=short --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.ventas.service --cov=app.modules.compras.service --cov=app.modules.tesoreria.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.modules.reportes.service --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov=app.modules.contabilidad.service --cov=app.modules.comisiones.service --cov-report=term-missing --cov-fail-under=80"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 filterwarnings = ["error", "ignore::DeprecationWarning", "ignore::starlette.exceptions.StarletteDeprecationWarning"]

@@ -314,6 +314,139 @@ function mapBonificacionFromApi(row) {
   };
 }
 
+const VENDEDORES_KEY = ['maestros', 'vendedores'];
+const CONDICIONES_KEY = ['maestros', 'condiciones'];
+const TIPOS_KEY = ['maestros', 'tipos'];
+const BONIF_KEY = ['maestros', 'bonificaciones'];
+
+export function useVendedoresQuery({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: VENDEDORES_KEY,
+    enabled,
+    queryFn: fetchVendedores,
+  });
+}
+
+export function useCreateVendedor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createVendedorApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: VENDEDORES_KEY }),
+  });
+}
+
+export function useUpdateVendedor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => updateVendedorApi(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: VENDEDORES_KEY }),
+  });
+}
+
+export function useDeleteVendedor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteVendedorApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: VENDEDORES_KEY }),
+  });
+}
+
+export function useCondicionesVentaQuery({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: CONDICIONES_KEY,
+    enabled,
+    queryFn: fetchCondicionesVenta,
+  });
+}
+
+export function useCreateCondicionVenta() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createCondicionVentaApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: CONDICIONES_KEY }),
+  });
+}
+
+export function useUpdateCondicionVenta() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => updateCondicionVentaApi(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: CONDICIONES_KEY }),
+  });
+}
+
+export function useDeleteCondicionVenta() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteCondicionVentaApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: CONDICIONES_KEY }),
+  });
+}
+
+export function useTiposComprobanteQuery({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: TIPOS_KEY,
+    enabled,
+    queryFn: fetchTiposComprobante,
+  });
+}
+
+export function useCreateTipoComprobante() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createTipoComprobanteApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: TIPOS_KEY }),
+  });
+}
+
+export function useUpdateTipoComprobante() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => updateTipoComprobanteApi(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: TIPOS_KEY }),
+  });
+}
+
+export function useDeleteTipoComprobante() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteTipoComprobanteApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: TIPOS_KEY }),
+  });
+}
+
+export function useBonificacionesQuery({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: BONIF_KEY,
+    enabled,
+    queryFn: fetchBonificaciones,
+  });
+}
+
+export function useCreateBonificacion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createBonificacionApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: BONIF_KEY }),
+  });
+}
+
+export function useUpdateBonificacion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...payload }) => updateBonificacionApi(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: BONIF_KEY }),
+  });
+}
+
+export function useDeleteBonificacion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteBonificacionApi,
+    onSuccess: () => qc.invalidateQueries({ queryKey: BONIF_KEY }),
+  });
+}
+
 export async function fetchVendedores() {
   const rows = await apiGet('/api/v1/maestros/vendedores');
   return rows.map(mapVendedorFromApi);

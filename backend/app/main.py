@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.core.db import init_db_tables
+from app.core.exceptions import AppError
 from app.core.logging import configure_logging, get_logger
 from app.core.settings import get_settings
+from app.modules.comisiones.router import router as comisiones_router
 from app.modules.compras.router import router as compras_router
 from app.modules.contabilidad.router import router as contabilidad_router
 from app.modules.ctacte.router import router as ctacte_router
@@ -20,6 +23,7 @@ from app.modules.maestros.comercial_router import router as maestros_comercial_r
 from app.modules.maestros.router import router as maestros_router
 from app.modules.reportes.router import router as reportes_router
 from app.modules.tesoreria.router import router as tesoreria_router
+from app.modules.usuarios.router import router as usuarios_router
 from app.modules.utilitarios.router import router as utilitarios_router
 from app.modules.ventas.auditoria_router import router as auditoria_router
 from app.modules.ventas.router import router as ventas_router
@@ -69,6 +73,13 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
 
+    @app.exception_handler(AppError)
+    async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.message, "code": exc.code},
+        )
+
     app.include_router(health_router, prefix=settings.api_v1_prefix)
     app.include_router(maestros_router, prefix=settings.api_v1_prefix)
     app.include_router(maestros_comercial_router, prefix=settings.api_v1_prefix)
@@ -78,7 +89,9 @@ def create_app() -> FastAPI:
     app.include_router(tesoreria_router, prefix=settings.api_v1_prefix)
     app.include_router(ctacte_router, prefix=settings.api_v1_prefix)
     app.include_router(reportes_router, prefix=settings.api_v1_prefix)
+    app.include_router(comisiones_router, prefix=settings.api_v1_prefix)
     app.include_router(utilitarios_router, prefix=settings.api_v1_prefix)
+    app.include_router(usuarios_router, prefix=settings.api_v1_prefix)
     app.include_router(auditoria_router, prefix=settings.api_v1_prefix)
     app.include_router(contabilidad_router, prefix=settings.api_v1_prefix)
 

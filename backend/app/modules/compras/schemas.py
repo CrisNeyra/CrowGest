@@ -43,8 +43,15 @@ class OrdenCompraReadSchema(BaseModel):
 class RemitoCompraCreateSchema(BaseModel):
     orden_id: str
     proveedor_id: str
-    items: list[CompraLineaSchema]
+    items: list[CompraLineaSchema] = Field(default_factory=list)
     total: Decimal = Field(ge=0)
+    observaciones: str | None = None
+    numero_proveedor: str | None = Field(default=None, max_length=32)
+    fecha_proveedor: str | None = Field(default=None, max_length=10)
+
+
+class AnularRemitoCompraSchema(BaseModel):
+    motivo: str | None = Field(default=None, max_length=500)
 
 
 class RemitoCompraReadSchema(BaseModel):
@@ -56,16 +63,20 @@ class RemitoCompraReadSchema(BaseModel):
     proveedor_id: str
     total: Decimal
     items: list[dict[str, Any]]
+    numero_proveedor: str | None = None
+    fecha_proveedor: str | None = None
+    observaciones: str | None = None
     estado: str
     created_at: datetime
 
 
 class ComprobanteProveedorCreateSchema(BaseModel):
     proveedor_id: str
-    numero: str
+    numero: str = Field(min_length=1, max_length=32)
     tipo: str = "FA"
-    items: list[CompraLineaSchema]
+    items: list[CompraLineaSchema] = Field(default_factory=list)
     total: Decimal = Field(ge=0)
+    remito_ids: list[str] = Field(default_factory=list)
 
 
 class ComprobanteProveedorReadSchema(BaseModel):
@@ -79,4 +90,6 @@ class ComprobanteProveedorReadSchema(BaseModel):
     saldo_pendiente: Decimal
     items: list[dict[str, Any]]
     estado: str
+    remito_ids: list[str] = Field(default_factory=list)
+    orden_ids: list[str] = Field(default_factory=list)
     created_at: datetime

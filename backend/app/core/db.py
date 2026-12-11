@@ -42,15 +42,15 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 def init_db_tables() -> None:
     """Crea tablas si no existen (tests / E2E con SQLite en memoria)."""
 
-    import app.core.sequence_model  # noqa: F401
-    import app.modules.contabilidad.models  # noqa: F401
-    import app.modules.ctacte.models  # noqa: F401
-    import app.modules.compras.models  # noqa: F401
-    import app.modules.inventario.models  # noqa: F401
-    import app.modules.maestros.models  # noqa: F401
-    import app.modules.tesoreria.models  # noqa: F401
-    import app.modules.ventas.models  # noqa: F401
-    import app.modules.ventas.operaciones_models  # noqa: F401
+    import app.core.sequence_model
+    import app.modules.contabilidad.models
+    import app.modules.ctacte.models
+    import app.modules.compras.models
+    import app.modules.inventario.models
+    import app.modules.maestros.models
+    import app.modules.tesoreria.models
+    import app.modules.ventas.models
+    import app.modules.ventas.operaciones_models
 
 
     Base.metadata.create_all(bind=engine)

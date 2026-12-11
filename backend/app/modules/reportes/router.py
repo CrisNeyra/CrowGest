@@ -2,95 +2,141 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from decimal import Decimal
+from datetime import date
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
-from app.modules.maestros.models import Customer, Product, Supplier
-from app.modules.ventas.models import Comprobante
-from app.modules.ventas.operaciones_models import Pedido
+from app.modules.reportes.schemas import (
+    ComisionDetalleSchema,
+    ComisionModo,
+    ComisionVendedorSchema,
+    ExportFormato,
+    ResumenMaestrosSchema,
+    ResumenVentasSchema,
+    TablaReporteSchema,
+)
+from app.modules.reportes.service import ReportesService
 
 router = APIRouter(prefix="/reportes", tags=["reportes"])
 
 
-class ResumenVentasSchema(BaseModel):
-    total_comprobantes: int
-    total_facturado: Decimal
-    pedidos_pendientes: int
-    pedidos_autorizados: int
-
-
-class ResumenMaestrosSchema(BaseModel):
-    clientes: int
-    productos: int
-    proveedores: int
-
-
-class ComisionVendedorSchema(BaseModel):
-    vendedor_id: str
-    total_pedidos: int
-    total_monto: Decimal
+def _service(db: Session = Depends(get_db)) -> ReportesService:
+    return ReportesService(db)
 
 
 @router.get("/ventas/resumen", response_model=ResumenVentasSchema)
 def resumen_ventas(
-    db: Session = Depends(get_db),
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    service: ReportesService = Depends(_service),
     _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> ResumenVentasSchema:
-    total_comp = db.scalar(select(func.count()).select_from(Comprobante)) or 0
-    total_fact = db.scalar(select(func.coalesce(func.sum(Comprobante.total), 0))) or Decimal("0")
-    pendientes = (
-        db.scalar(select(func.count()).select_from(Pedido).where(Pedido.estado == "pending")) or 0
-    )
-    autorizados = (
-        db.scalar(
-            select(func.count()).select_from(Pedido).where(Pedido.estado == "authorized")
-        )
-        or 0
-    )
-    return ResumenVentasSchema(
-        total_comprobantes=int(total_comp),
-        total_facturado=Decimal(str(total_fact)),
-        pedidos_pendientes=int(pendientes),
-        pedidos_autorizados=int(autorizados),
-    )
+    return service.resumen_ventas(fecha_desde, fecha_hasta)
 
 
 @router.get("/maestros/resumen", response_model=ResumenMaestrosSchema)
 def resumen_maestros(
-    db: Session = Depends(get_db),
+    service: ReportesService = Depends(_service),
     _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> ResumenMaestrosSchema:
-    return ResumenMaestrosSchema(
-        clientes=int(db.scalar(select(func.count()).select_from(Customer)) or 0),
-        productos=int(db.scalar(select(func.count()).select_from(Product)) or 0),
-        proveedores=int(db.scalar(select(func.count()).select_from(Supplier)) or 0),
-    )
+    return service.resumen_maestros()
 
 
 @router.get("/comisiones", response_model=list[ComisionVendedorSchema])
 def listar_comisiones(
-    db: Session = Depends(get_db),
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    vendedor_id: str | None = Query(default=None),
+    modo: ComisionModo = Query(default="facturado"),
+    limit: int = Query(default=100, ge=1, le=200),
+    service: ReportesService = Depends(_service),
     _user: CurrentUser = Depends(require_permission("reports:read")),
 ) -> list[ComisionVendedorSchema]:
-    by_vendor: dict[str, list[Pedido]] = defaultdict(list)
-    rows = db.scalars(select(Pedido).where(Pedido.estado.in_(("authorized", "invoiced")))).all()
-    for pedido in rows:
-        meta = pedido.metadata_ or {}
-        vendor_id = str(meta.get("vendedorId") or meta.get("vendedor_id") or "sin-vendedor")
-        by_vendor[vendor_id].append(pedido)
-    return [
-        ComisionVendedorSchema(
-            vendedor_id=vendor_id,
-            total_pedidos=len(pedidos),
-            total_monto=sum((Decimal(str(p.total)) for p in pedidos), Decimal("0")),
-        )
-        for vendor_id, pedidos in sorted(by_vendor.items())
-    ]
+    return service.listar_comisiones(
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        vendedor_id=vendedor_id,
+        modo=modo,
+        limit=limit,
+    )
+
+
+@router.get("/comisiones/detalle", response_model=list[ComisionDetalleSchema])
+def detalle_comisiones(
+    vendedor_id: str = Query(min_length=1),
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    modo: ComisionModo = Query(default="facturado"),
+    service: ReportesService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
+) -> list[ComisionDetalleSchema]:
+    return service.detalle_comisiones(
+        vendedor_id=vendedor_id,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        modo=modo,
+    )
+
+
+@router.get("/tablas/{tipo}", response_model=TablaReporteSchema)
+def tabla_reporte(
+    tipo: str,
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    cliente_id: str | None = Query(default=None),
+    producto_id: str | None = Query(default=None),
+    vendedor_id: str | None = Query(default=None),
+    modo: ComisionModo = Query(default="facturado"),
+    busqueda: str = Query(default=""),
+    service: ReportesService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
+) -> TablaReporteSchema:
+    return service.tabla_reporte(
+        tipo,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        cliente_id=cliente_id,
+        producto_id=producto_id,
+        vendedor_id=vendedor_id,
+        modo=modo,
+        busqueda=busqueda,
+    )
+
+
+@router.get("/export")
+def exportar_reporte(
+    tipo: str = Query(min_length=1),
+    formato: ExportFormato = Query(default="xlsx"),
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    cliente_id: str | None = Query(default=None),
+    producto_id: str | None = Query(default=None),
+    vendedor_id: str | None = Query(default=None),
+    modo: ComisionModo = Query(default="facturado"),
+    busqueda: str = Query(default=""),
+    service: ReportesService = Depends(_service),
+    _user: CurrentUser = Depends(require_permission("reports:read")),
+) -> Response:
+    payload, media, filename = service.exportar(
+        tipo,
+        formato,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        cliente_id=cliente_id,
+        producto_id=producto_id,
+        vendedor_id=vendedor_id,
+        modo=modo,
+        busqueda=busqueda,
+    )
+    quoted = quote(filename)
+    return Response(
+        content=payload,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"},
+    )

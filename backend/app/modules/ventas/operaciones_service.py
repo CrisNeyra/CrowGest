@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
 from app.core.exceptions import bad_request, conflict, forbidden, not_found
-from app.core.numbering import next_prefixed_number
 from app.core.rbac import has_permission
+from app.core.sequence_model import next_document_numero
 from app.modules.inventario.service import InventarioService
-from app.modules.ventas.models import Remito
+from app.modules.ventas.models import EstadoRemito, Remito
 from app.modules.ventas.operaciones_models import Pedido, Presupuesto
 from app.modules.ventas.operaciones_schemas import (
     DocumentoLineaSchema,
@@ -36,7 +36,7 @@ class VentasOperacionesService:
         self._inventario = InventarioService(db)
 
     def _next_numero(self, column: object, prefix: str) -> str:
-        return next_prefixed_number(self._db, column, prefix)
+        return next_document_numero(self._db, prefix, prefix, column=column)
 
     def _line_subtotal(self, item: DocumentoLineaSchema) -> Decimal:
         return (item.cantidad * item.precio_unitario).quantize(Decimal("0.0001"))
@@ -64,6 +64,41 @@ class VentasOperacionesService:
             dumped.append(row)
         return dumped
 
+    def _cantidades_en_pedidos(self, pedidos: list[Pedido]) -> dict[str, Decimal]:
+        totales: dict[str, Decimal] = {}
+        for pedido in pedidos:
+            for raw in pedido.items or []:
+                if not isinstance(raw, dict):
+                    continue
+                producto_id = str(raw.get("producto_id") or raw.get("productoId") or "")
+                if not producto_id:
+                    continue
+                qty = Decimal(str(raw.get("cantidad") or 0))
+                totales[producto_id] = totales.get(producto_id, Decimal("0")) + qty
+        return totales
+
+    def _assert_cantidades_del_pedido(
+        self, pedidos: list[Pedido], items: list[DocumentoLineaSchema]
+    ) -> None:
+        disponibles = self._cantidades_en_pedidos(pedidos)
+        pedidas: dict[str, Decimal] = {}
+        for line in items:
+            pedidas[line.producto_id] = pedidas.get(line.producto_id, Decimal("0")) + Decimal(
+                str(line.cantidad)
+            )
+        for producto_id, qty in pedidas.items():
+            tope = disponibles.get(producto_id)
+            if tope is None:
+                raise bad_request(
+                    "El producto no está en los pedidos vinculados",
+                    "REMITO_ITEM_AJENO",
+                )
+            if qty > tope:
+                raise bad_request(
+                    "La cantidad supera lo autorizado en el pedido",
+                    "REMITO_CANTIDAD_EXCEDE",
+                )
+
     def _remito_to_read(self, remito: Remito) -> RemitoReadSchema:
         return RemitoReadSchema(
             id=str(remito.id),
@@ -77,12 +112,17 @@ class VentasOperacionesService:
             observaciones=remito.observaciones,
             estado=remito.estado,
             stock_revertido=remito.stock_revertido,
+            factura_ids=[
+                str(v.comprobante_id) for v in self._repo.vinculos_activos_por_remito(remito.id)
+            ],
             fecha_emision=remito.fecha_emision,
             created_at=remito.created_at,
         )
 
     def list_presupuestos(self) -> list[PresupuestoReadSchema]:
-        rows = self._db.scalars(select(Presupuesto).order_by(Presupuesto.created_at.desc())).all()
+        rows = self._db.scalars(
+            select(Presupuesto).order_by(Presupuesto.created_at.desc()).limit(200)
+        ).all()
         return [PresupuestoReadSchema.model_validate(r) for r in rows]
 
     def create_presupuesto(self, data: PresupuestoCreateSchema) -> PresupuestoReadSchema:
@@ -150,7 +190,9 @@ class VentasOperacionesService:
         return PedidoReadSchema.model_validate(pedido)
 
     def list_pedidos(self) -> list[PedidoReadSchema]:
-        rows = self._db.scalars(select(Pedido).order_by(Pedido.created_at.desc())).all()
+        rows = self._db.scalars(
+            select(Pedido).order_by(Pedido.created_at.desc()).limit(200)
+        ).all()
         return [PedidoReadSchema.model_validate(r) for r in rows]
 
     def create_pedido(self, data: PedidoCreateSchema) -> PedidoReadSchema:
@@ -210,7 +252,7 @@ class VentasOperacionesService:
         return PedidoReadSchema.model_validate(pedido)
 
     def list_remitos(self) -> list[RemitoReadSchema]:
-        rows = self._db.scalars(select(Remito).order_by(Remito.created_at.desc())).all()
+        rows = self._db.scalars(select(Remito).order_by(Remito.created_at.desc()).limit(200)).all()
         return [self._remito_to_read(r) for r in rows]
 
     def create_remito(self, data: RemitoCreateSchema, user: CurrentUser) -> RemitoReadSchema:
@@ -230,8 +272,13 @@ class VentasOperacionesService:
             if pedido.remito_id:
                 raise conflict("Este pedido ya tiene un remito emitido", "REMITO_EXISTS")
             if pedido.cliente_id != data.cliente_id:
-                raise conflict("Todos los pedidos deben ser del mismo cliente", "REMITO_CLIENTE_MISMATCH")
+                raise conflict(
+                    "Todos los pedidos deben ser del mismo cliente",
+                    "REMITO_CLIENTE_MISMATCH",
+                )
             pedidos.append(pedido)
+
+        self._assert_cantidades_del_pedido(pedidos, data.items)
 
         for line in data.items:
             product = self._inventario._maestros.get_product(line.producto_id)
@@ -246,6 +293,7 @@ class VentasOperacionesService:
         fecha = data.fecha or datetime.now(UTC)
         numeros = ", ".join(p.numero for p in pedidos)
         items_json = self._items_to_json(data.items)
+        total = sum((Decimal(str(row["subtotal"])) for row in items_json), Decimal("0"))
         remito = Remito(
             id=uuid.uuid4(),
             numero=self._next_numero(Remito.numero, "REM"),
@@ -253,7 +301,7 @@ class VentasOperacionesService:
             pedido_numero=numeros,
             pedido_ids=pedido_ids,
             cliente_id=data.cliente_id,
-            total=data.total,
+            total=total,
             items=items_json,
             observaciones=data.observaciones,
             fecha_emision=fecha,
@@ -284,8 +332,48 @@ class VentasOperacionesService:
         self._db.refresh(remito)
         return self._remito_to_read(remito)
 
+    def anular_remito(
+        self, remito_id: str, user: CurrentUser, motivo: str | None = None
+    ) -> RemitoReadSchema:
+        try:
+            rid = uuid.UUID(remito_id)
+        except ValueError as exc:
+            raise not_found("Remito no encontrado", "REMITO_NOT_FOUND") from exc
+        remito = self._repo.get_remito(rid)
+        if remito is None:
+            raise not_found("Remito no encontrado", "REMITO_NOT_FOUND")
+        if remito.estado != EstadoRemito.EMITIDO.value:
+            raise conflict("Solo remitos emitidos pueden anularse", "REMITO_INVALID")
+        if not remito.stock_revertido:
+            self._inventario.revertir_remito_stock(
+                items=list(remito.items or []),
+                remito_id=str(remito.id),
+                user_id=user.uid,
+                motivo=motivo or "Anulacion de remito",
+                commit=False,
+            )
+            remito.stock_revertido = True
+        remito.estado = EstadoRemito.ANULADO.value
+        pedido_ids = list(remito.pedido_ids or [])
+        if remito.pedido_id not in pedido_ids:
+            pedido_ids.append(remito.pedido_id)
+        for pedido_id in pedido_ids:
+            pedido = self._db.get(Pedido, pedido_id)
+            if pedido is not None and pedido.remito_id == str(remito.id):
+                pedido.remito_id = None
+        self._repo.add_audit(
+            user_id=user.uid,
+            action="remito.anulado",
+            entity_type="remito",
+            entity_id=str(remito.id),
+            motivo=motivo,
+        )
+        self._db.commit()
+        self._db.refresh(remito)
+        return self._remito_to_read(remito)
+
     def list_ventas_mostrador(self) -> list[VentaMostradorReadSchema]:
-        from app.modules.maestros.models import VentaMostrador
+        from app.modules.maestros.models import VentaMostrador  # noqa: PLC0415
 
         rows = self._db.scalars(
             select(VentaMostrador).order_by(VentaMostrador.created_at.desc())
@@ -295,7 +383,7 @@ class VentasOperacionesService:
     def create_venta_mostrador(
         self, data: PedidoCreateSchema, user: CurrentUser
     ) -> VentaMostradorReadSchema:
-        from app.modules.maestros.models import Customer, VentaMostrador
+        from app.modules.maestros.models import Customer, VentaMostrador  # noqa: PLC0415
 
         customer = self._db.get(Customer, data.cliente_id)
         cliente_nombre = data.cliente_nombre or (customer.nombre if customer else None)
@@ -353,7 +441,12 @@ class VentasOperacionesService:
             action="mostrador.create",
             entity_type="venta_mostrador",
             entity_id=venta.id,
-            payload={"pedido_id": pedido.id, "total": str(pedido.total)},
+            payload={
+                "pedido_id": pedido.id,
+                "total": str(pedido.total),
+                "atajo": "mostrador_authorized",
+                "permiso_transicion": "orders:dispatch",
+            },
         )
         self._db.commit()
         self._db.refresh(venta)

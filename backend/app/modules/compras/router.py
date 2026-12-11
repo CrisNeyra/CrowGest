@@ -14,6 +14,7 @@ from app.modules.compras.extraccion import (
     extract_comprobante_from_text,
 )
 from app.modules.compras.schemas import (
+    AnularRemitoCompraSchema,
     ComprobanteProveedorCreateSchema,
     ComprobanteProveedorReadSchema,
     OrdenCompraCreateSchema,
@@ -82,6 +83,16 @@ def crear_remito_compra(
     return service.create_remito_compra(data, user)
 
 
+@router.post("/remitos/{remito_id}/anular", response_model=RemitoCompraReadSchema)
+def anular_remito_compra(
+    remito_id: str,
+    data: AnularRemitoCompraSchema,
+    service: ComprasService = Depends(_service),
+    user: CurrentUser = Depends(require_permission("purchases:return")),
+) -> RemitoCompraReadSchema:
+    return service.anular_remito_compra(remito_id, user, data.motivo)
+
+
 @router.get("/comprobantes", response_model=list[ComprobanteProveedorReadSchema])
 def listar_comprobantes_proveedor(
     service: ComprasService = Depends(_service),
@@ -98,9 +109,9 @@ def listar_comprobantes_proveedor(
 def crear_comprobante_proveedor(
     data: ComprobanteProveedorCreateSchema,
     service: ComprasService = Depends(_service),
-    _user: CurrentUser = Depends(require_permission("purchases:create")),
+    user: CurrentUser = Depends(require_permission("purchases:create")),
 ) -> ComprobanteProveedorReadSchema:
-    return service.create_comprobante_proveedor(data)
+    return service.create_comprobante_proveedor(data, user)
 
 
 @router.post("/comprobantes/extraer", response_model=ComprobanteExtractedSchema)

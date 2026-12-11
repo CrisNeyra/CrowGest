@@ -44,10 +44,12 @@ vi.mock('./hooks/useVentas', () => ({
   }),
 }));
 
-vi.mock('./context/DataContext', () => ({
-  useData: () => ({
+vi.mock('./hooks/useMaestros', () => ({
+  useClientes: () => ({
     clientes: [{ id: 'c1', nombre: 'Cliente Demo' }],
-    productos: [],
+  }),
+  useProductos: () => ({ productos: [] }),
+  useCatalogosComerciales: () => ({
     vendedores: [],
     condicionesVenta: [],
     bonificaciones: [],

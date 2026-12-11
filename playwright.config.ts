@@ -24,12 +24,13 @@ export default defineConfig({
     ? undefined
     : [
         {
-          command: 'cd backend && uv run uvicorn app.main:app --host 127.0.0.1 --port 8000',
+          command: 'node scripts/start-e2e-api.mjs',
           url: `${API_URL}/api/v1/health`,
           reuseExistingServer: !process.env.CI,
           env: {
             ENVIRONMENT: 'test',
             AUTH_DISABLED: 'true',
+            AFIP_MODE: 'simulated',
             DATABASE_URL: 'sqlite+pysqlite:///:memory:',
           },
         },
@@ -37,11 +38,13 @@ export default defineConfig({
           command:
             'npm run build && npx vite preview --host 127.0.0.1 --port 4173',
           url: WEB_URL,
+          timeout: 180_000,
           reuseExistingServer: !process.env.CI,
           env: {
             VITE_API_URL: API_URL,
             VITE_DATA_SOURCE: 'api',
             VITE_ENABLE_DEMO_ACCESS: 'true',
+            VITE_E2E_DEMO: 'true',
             VITE_DEMO_EMAIL: 'demo@crowgest.local',
             VITE_DEMO_PASSWORD: 'demo-local',
             VITE_DEMO_TOKEN: 'crowgest-demo-dev',

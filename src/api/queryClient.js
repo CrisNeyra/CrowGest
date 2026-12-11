@@ -8,7 +8,10 @@ function notifyApiMutation() {
 
 export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
-    onSuccess: () => notifyApiMutation(),
+    onSuccess: (_data, _variables, _context, mutation) => {
+      if (mutation?.meta?.skipGlobalReload) return;
+      notifyApiMutation();
+    },
   }),
   defaultOptions: {
     queries: {

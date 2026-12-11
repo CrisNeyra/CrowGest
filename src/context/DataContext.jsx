@@ -59,15 +59,19 @@ import {
   createMostradorApi,
   createPedidoApi,
   createPresupuestoApi,
+  anularRemitoApi,
+  desvincularRemitoApi,
   emitirRemitoApi,
   fetchPedidos,
   fetchRemitos,
+  vincularRemitoApi,
 } from '../api/ventasApi';
 import { ajustarStockApi, fetchMovimientos } from '../api/inventarioApi';
 import {
   createOrdenCompraApi,
   autorizarOrdenCompraApi,
   cancelarOrdenCompraApi,
+  anularRemitoCompraApi,
   createRemitoCompraApi,
   createComprobanteProveedorApi,
 } from '../api/comprasApi';
@@ -81,8 +85,10 @@ import {
   fetchImportacionesBancarias,
   fetchMovimientosTesoreria,
 } from '../api/tesoreriaApi';
+import { queryClient } from '../api/queryClient';
 import { loadApiCollections } from './data/loadApiCollections';
 import { isFullApiMode } from '../api/httpClient';
+import { crearComprobanteBorrador, mapFacturaFromApi } from '../api/comprobantesApi';
 import { toast } from 'sonner';
 
 function assertNotApiOnlyFirestore() {
@@ -1001,7 +1007,13 @@ export function DataProvider({ children }) {
   };
 
   const anularRemito = async (remitoId) => {
-    assertNotApiOnlyFirestore();
+    if (isFullApiMode()) {
+      const result = await anularRemitoApi(remitoId);
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'remitos'] });
+      await queryClient.invalidateQueries({ queryKey: ['maestros', 'productos'] });
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'pedidos'] });
+      return result;
+    }
     assertPermission(getActivePermissions(), 'orders:dispatch');
     const remito = data.remitos.find((r) => r.id === remitoId);
     if (!remito || remito.estado !== 'emitido') {
@@ -1070,6 +1082,12 @@ export function DataProvider({ children }) {
   };
 
   const vincularFacturaARemito = async (facturaId, remitoId) => {
+    if (isFullApiMode()) {
+      await vincularRemitoApi(remitoId, facturaId);
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'remitos'] });
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'comprobantes'] });
+      return;
+    }
     const factura = data.facturas.find((f) => f.id === facturaId);
     const remito = data.remitos.find((r) => r.id === remitoId);
     if (!factura || !remito || remito.estado !== 'emitido') {
@@ -1101,8 +1119,24 @@ export function DataProvider({ children }) {
 
   const desvincularFacturaDeRemito = async (
     facturaId,
-    { motivo, revertirStock = false, revertirCtaCte = false }
+    { motivo, revertirStock = false, revertirCtaCte = false, remitoId: remitoExplicito } = {}
   ) => {
+    if (isFullApiMode()) {
+      const factura = data.facturas.find((f) => f.id === facturaId);
+      const remitoId = remitoExplicito || factura?.remitoId;
+      if (!remitoId) {
+        throw new Error('La factura no está vinculada a un remito');
+      }
+      const result = await desvincularRemitoApi(remitoId, facturaId, {
+        motivo,
+        revertirStock,
+        revertirCtaCte,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'remitos'] });
+      await queryClient.invalidateQueries({ queryKey: ['ventas', 'comprobantes'] });
+      await queryClient.invalidateQueries({ queryKey: ['maestros', 'productos'] });
+      return result;
+    }
     const factura = data.facturas.find((f) => f.id === facturaId);
     if (!factura?.remitoId) {
       throw new Error('La factura no está vinculada a un remito');
@@ -1301,7 +1335,7 @@ export function DataProvider({ children }) {
         subtotal: (l.cantidad || 0) * (l.precioUnitario || l.precio || 0),
         nombre: l.nombre,
       }));
-      const remito = await createRemitoCompraApi({ orden, items });
+      const remito = await createRemitoCompraApi({ orden, items, observaciones: recepcion });
       setData((prev) => ({ ...prev, remitosCompra: [remito, ...prev.remitosCompra] }));
       return remito;
     }
@@ -1464,6 +1498,13 @@ export function DataProvider({ children }) {
   };
 
   const anularRemitoCompra = async (remitoCompraId, motivo = '') => {
+    if (isFullApiMode()) {
+      const result = await anularRemitoCompraApi(remitoCompraId, motivo);
+      await queryClient.invalidateQueries({ queryKey: ['compras', 'remitos'] });
+      await queryClient.invalidateQueries({ queryKey: ['compras', 'ordenes'] });
+      await queryClient.invalidateQueries({ queryKey: ['maestros', 'productos'] });
+      return result;
+    }
     assertPermission(getActivePermissions(), 'purchases:return');
     const remito = data.remitosCompra.find((r) => r.id === remitoCompraId);
     if (!remito || remito.estado === 'anulado') {
@@ -1594,6 +1635,7 @@ export function DataProvider({ children }) {
   const addComprobanteProveedor = async (comprobante) => {
     if (isApiDataSource()) {
       const created = await createComprobanteProveedorApi(comprobante);
+      await queryClient.invalidateQueries({ queryKey: ['compras', 'comprobantes'] });
       setData((prev) => ({
         ...prev,
         comprobantesProveedor: [created, ...prev.comprobantesProveedor],
@@ -1674,7 +1716,7 @@ export function DataProvider({ children }) {
       saldoPendiente,
       estado,
       items: comprobante.items || [],
-      remitoCompraIds: comprobante.remitoCompraIds || [],
+      remitoCompraIds: comprobante.remitoCompraIds || comprobante.remitoIds || [],
       comprobanteOrigenId: comprobante.comprobanteOrigenId || imputacionesNc[0]?.comprobanteProveedorId || null,
       imputaciones: imputacionesNc,
       observaciones: comprobante.observaciones || '',
@@ -1892,6 +1934,38 @@ export function DataProvider({ children }) {
       ? data.pedidos.find((p) => p.id === payload.pedidoId)
       : null;
 
+    if (isFullApiMode()) {
+      if (payload.pedidoId && (!pedido || pedido.estado !== 'authorized')) {
+        throw new Error('Solo se pueden facturar pedidos autorizados');
+      }
+      if (!payload.clienteId) {
+        throw new Error('Debe seleccionar un cliente');
+      }
+      if (!payload.lineas?.length) {
+        throw new Error('La factura debe tener al menos un ítem');
+      }
+      const items = payload.lineas.map((linea) => ({
+        producto_id: linea.productoId,
+        cantidad: String(linea.cantidad),
+        precio_unitario: String(linea.precioUnitario ?? linea.netoUnitario ?? 0),
+        subtotal: String(linea.subtotal ?? linea.neto ?? linea.totalLinea ?? 0),
+        nombre: linea.descripcion || linea.nombre || null,
+      }));
+      const row = await crearComprobanteBorrador({
+        cliente_id: payload.clienteId,
+        pedido_id: payload.pedidoId || null,
+        pedido_numero: pedido?.numero || payload.pedidoNumero || null,
+        items,
+        observaciones: payload.observaciones || null,
+      });
+      const mapped = mapFacturaFromApi(row);
+      setData((prev) => ({ ...prev, facturas: [mapped, ...prev.facturas] }));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('crowgest-api-mutated'));
+      }
+      return { facturaId: mapped.id, numero: mapped.numero };
+    }
+
     if (payload.pedidoId) {
       if (!pedido || pedido.estado !== 'authorized') {
         throw new Error('Solo se pueden facturar pedidos autorizados');
@@ -2026,6 +2100,7 @@ export function DataProvider({ children }) {
   ) => {
     assertNotApiOnlyFirestore();
     assertPermission(getActivePermissions(), 'invoices:fiscal');
+    const factura = data.facturas.find((f) => f.id === facturaId);
     if (!factura) throw new Error('Factura no encontrada');
     if (factura.bloqueado || factura.cae) {
       throw new Error('El comprobante ya fue emitido fiscalmente');

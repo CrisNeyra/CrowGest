@@ -9,7 +9,9 @@ class AppError(HTTPException):
     """Error de aplicacion con codigo estable para el cliente."""
 
     def __init__(self, status_code: int, detail: str, code: str) -> None:
-        super().__init__(status_code=status_code, detail={"detail": detail, "code": code})
+        self.code = code
+        self.message = detail
+        super().__init__(status_code=status_code, detail=detail)
 
 
 def not_found(message: str, code: str = "NOT_FOUND") -> AppError:

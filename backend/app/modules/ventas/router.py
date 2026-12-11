@@ -11,6 +11,7 @@ from app.core.auth import CurrentUser
 from app.core.db import get_db
 from app.core.permissions import require_permission
 from app.modules.ventas.operaciones_schemas import (
+    AnularRemitoSchema,
     PedidoCreateSchema,
     PedidoReadSchema,
     PresupuestoCreateSchema,
@@ -141,6 +142,16 @@ def crear_remito(
     user: CurrentUser = Depends(require_permission("orders:dispatch")),
 ) -> RemitoReadSchema:
     return service.create_remito(data, user)
+
+
+@router.post("/remitos/{remito_id}/anular", response_model=RemitoReadSchema)
+def anular_remito(
+    remito_id: uuid.UUID,
+    data: AnularRemitoSchema,
+    service: VentasOperacionesService = Depends(_operaciones),
+    user: CurrentUser = Depends(require_permission("orders:dispatch")),
+) -> RemitoReadSchema:
+    return service.anular_remito(str(remito_id), user, data.motivo)
 
 
 @router.get("/mostrador", response_model=list[VentaMostradorReadSchema])

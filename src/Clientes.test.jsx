@@ -45,6 +45,10 @@ vi.mock('./hooks/useMaestros', () => ({
   }),
 }));
 
+vi.mock('./context/PermissionsContext', () => ({
+  usePermissions: () => ({ can: () => true }),
+}));
+
 vi.mock('./components/ui/ConfirmDialog', () => ({
   useConfirm: () => vi.fn(async () => true),
 }));

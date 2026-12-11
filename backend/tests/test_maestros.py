@@ -48,7 +48,7 @@ def test_smtp_no_configurado(client: TestClient) -> None:
         json={"to": "a@b.com", "subject": "Hola", "body": "Texto"},
     )
     assert resp.status_code == 503
-    assert resp.json()["detail"]["code"] == "SMTP_NOT_CONFIGURED"
+    assert resp.json()["code"] == "SMTP_NOT_CONFIGURED"
 
 
 def test_crud_producto(client: TestClient) -> None:
@@ -81,7 +81,7 @@ def test_cliente_not_found(client: TestClient) -> None:
         json={"telefono": "1111"},
     )
     assert updated.status_code == 404
-    assert updated.json()["detail"]["code"] == "CUSTOMER_NOT_FOUND"
+    assert updated.json()["code"] == "CUSTOMER_NOT_FOUND"
 
 
 def test_crud_vendedor(client: TestClient) -> None:

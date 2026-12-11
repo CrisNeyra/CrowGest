@@ -23,5 +23,18 @@ module.exports = {
       env: { node: true },
       globals: { vi: 'readonly', describe: 'readonly', it: 'readonly', expect: 'readonly', test: 'readonly' },
     },
+    {
+      files: ['**/*.ts', '**/*.tsx'],
+      parser: '@typescript-eslint/parser',
+      plugins: ['@typescript-eslint'],
+      rules: {
+        'no-undef': 'off',
+        'no-unused-vars': 'off',
+        '@typescript-eslint/no-unused-vars': [
+          'warn',
+          { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+        ],
+      },
+    },
   ],
 };

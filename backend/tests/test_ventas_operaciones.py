@@ -91,6 +91,15 @@ def test_flujo_presupuesto_pedido_remito(
     prod = client.get("/api/v1/maestros/productos")
     producto = next(p for p in prod.json() if p["id"] == producto_id)
     assert Decimal(str(producto["stock"])) == Decimal("18")
+    anulado = client.post(
+        f"/api/v1/ventas/remitos/{rem.json()['id']}/anular",
+        json={"motivo": "prueba de anulacion"},
+    )
+    assert anulado.status_code == 200
+    assert anulado.json()["estado"] == "anulado"
+    prod_after = client.get("/api/v1/maestros/productos").json()
+    restored = next(p for p in prod_after if p["id"] == producto_id)
+    assert Decimal(str(restored["stock"])) == Decimal("20")
 
 
 def test_anular_presupuesto(client: TestClient, cliente_id: str, producto_id: str) -> None:
@@ -213,3 +222,25 @@ def test_venta_mostrador_reserva_stock(
     prod = client.get("/api/v1/maestros/productos").json()
     row = next(item for item in prod if item["id"] == producto_id)
     assert Decimal(str(row["stock"])) == Decimal("18")
+    pedidos = client.get("/api/v1/ventas/pedidos").json()
+    pedido = next(item for item in pedidos if item["id"] == body["pedido_id"])
+    assert pedido["estado"] == "authorized"
+    from sqlalchemy import select
+
+    from app.core.db import SessionLocal
+    from app.modules.ventas.models import AuditLog
+
+    db = SessionLocal()
+    try:
+        log = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "mostrador.create",
+                AuditLog.entity_id == body["id"],
+            )
+        )
+        assert log is not None
+        assert log.payload is not None
+        assert log.payload.get("atajo") == "mostrador_authorized"
+        assert log.payload.get("permiso_transicion") == "orders:dispatch"
+    finally:
+        db.close()

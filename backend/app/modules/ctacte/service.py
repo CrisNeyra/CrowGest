@@ -20,7 +20,13 @@ def _lock_if_postgres(db: Session, stmt: Select[Any]) -> Select[Any]:
     return stmt
 
 
-def apply_customer_saldo(db: Session, customer_id: str | None, delta: Decimal) -> None:
+def apply_customer_saldo(
+    db: Session,
+    customer_id: str | None,
+    delta: Decimal,
+    *,
+    concepto: str = "ajuste_saldo",
+) -> None:
     if not customer_id:
         return
     stmt = _lock_if_postgres(db, select(Customer).where(Customer.id == customer_id))
@@ -35,12 +41,18 @@ def apply_customer_saldo(db: Session, customer_id: str | None, delta: Decimal) -
             parte_id=customer_id,
             delta=Decimal(str(delta)),
             saldo_resultante=customer.saldo,
-            concepto="ajuste_saldo",
+            concepto=concepto,
         )
     )
 
 
-def apply_supplier_saldo(db: Session, supplier_id: str | None, delta: Decimal) -> None:
+def apply_supplier_saldo(
+    db: Session,
+    supplier_id: str | None,
+    delta: Decimal,
+    *,
+    concepto: str = "ajuste_saldo",
+) -> None:
     if not supplier_id:
         return
     stmt = _lock_if_postgres(db, select(Supplier).where(Supplier.id == supplier_id))
@@ -55,6 +67,6 @@ def apply_supplier_saldo(db: Session, supplier_id: str | None, delta: Decimal) -
             parte_id=supplier_id,
             delta=Decimal(str(delta)),
             saldo_resultante=supplier.saldo,
-            concepto="ajuste_saldo",
+            concepto=concepto,
         )
     )

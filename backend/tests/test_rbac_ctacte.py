@@ -4,7 +4,13 @@ from fastapi.testclient import TestClient
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.db import SessionLocal
-from app.core.rbac import has_permission, permissions_for_role, permissions_from_claims
+from app.core.rbac import (
+    ALLOWED_ROLES,
+    ROLE_PERMISSIONS,
+    has_permission,
+    permissions_for_role,
+    permissions_from_claims,
+)
 from app.modules.ctacte.service import apply_customer_saldo
 
 
@@ -22,6 +28,10 @@ def test_permissions_from_claims_role() -> None:
 
 def test_permissions_for_role_unknown() -> None:
     assert permissions_for_role("desconocido") == ()
+
+
+def test_allowed_roles_alineados_al_mapa() -> None:
+    assert set(ALLOWED_ROLES) == set(ROLE_PERMISSIONS)
 
 
 def test_authorize_forbidden_without_permission(client: TestClient) -> None:

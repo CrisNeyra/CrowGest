@@ -5,7 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser
@@ -16,7 +18,14 @@ from app.modules.inventario.service import InventarioService
 from app.modules.maestros.models import Customer
 from app.modules.ventas.afip_docs import documento_receptor
 from app.modules.ventas.afip_service import AfipEmissionRequest, AfipService
-from app.modules.ventas.models import EstadoFiscal, EstadoRemito
+from app.modules.ventas.models import (
+    Comprobante,
+    EstadoFiscal,
+    EstadoRemito,
+    Remito,
+    RemitoComprobanteVinculo,
+)
+from app.modules.ventas.operaciones_models import Pedido
 from app.modules.ventas.repository import VentasRepository
 from app.modules.ventas.schemas import (
     ComprobanteCreateSchema,
@@ -24,8 +33,38 @@ from app.modules.ventas.schemas import (
     DesvincularResultSchema,
     DesvincularSchema,
     EmitirComprobanteSchema,
+    NotaCreditoLineaSchema,
     NotaCreditoSchema,
 )
+
+_Q = Decimal("0.0001")
+
+
+def _q(value: object) -> Decimal:
+    if value is None or value == "":
+        return Decimal("0")
+    return Decimal(str(value)).quantize(_Q)
+
+
+def _pedido_nota(
+    pendientes: dict[str, Decimal], items: list[NotaCreditoLineaSchema] | None
+) -> dict[str, Decimal]:
+    if items is None:
+        return dict(pendientes)
+    pedido: dict[str, Decimal] = {}
+    for linea in items:
+        pedido[linea.producto_id] = _q(pedido.get(linea.producto_id, Decimal("0")) + linea.cantidad)
+    for producto_id, cantidad in pedido.items():
+        if producto_id not in pendientes:
+            raise bad_request("El producto no está en el comprobante", "NC_ITEM_AJENO")
+        if cantidad > pendientes[producto_id]:
+            raise bad_request(
+                "La cantidad supera lo pendiente de acreditar",
+                "NC_CANTIDAD_EXCEDE",
+            )
+    if not pedido:
+        raise bad_request("La nota de crédito no tiene importe", "NC_SIN_PENDIENTE")
+    return pedido
 
 
 class VentasService:
@@ -33,10 +72,43 @@ class VentasService:
         self._db = db
         self._repo = VentasRepository(db)
         self._afip = afip or AfipService()
+        self._inventario = InventarioService(db)
+
+    def _assert_pedido_facturable(self, pedido_id: str | None) -> None:
+        if not pedido_id:
+            return
+        pedido = self._db.get(Pedido, pedido_id)
+        if pedido is None:
+            raise not_found("Pedido no encontrado", "ORDER_NOT_FOUND")
+        if pedido.estado not in ("authorized", "invoiced"):
+            raise conflict("El pedido debe estar autorizado", "ORDER_NOT_AUTHORIZED")
+
+    def _tiene_remito_que_ya_desconto(self, comp: Comprobante) -> bool:
+        comp_id = comp.id
+        pedido_id = comp.pedido_id
+        vinculo = self._db.scalar(
+            select(RemitoComprobanteVinculo.id).where(
+                RemitoComprobanteVinculo.comprobante_id == comp_id,
+                RemitoComprobanteVinculo.activo.is_(True),
+            )
+        )
+        if vinculo is not None:
+            return True
+        if not pedido_id:
+            return False
+        pedido = self._db.get(Pedido, pedido_id)
+        return pedido is not None and bool(pedido.remito_id)
+
+    def _exigir_cliente(self, cliente_id: str) -> Customer:
+        customer = self._db.get(Customer, cliente_id)
+        if customer is None:
+            raise not_found("Cliente no encontrado", "CUSTOMER_NOT_FOUND")
+        return customer
 
     def crear_comprobante_borrador(
         self, data: ComprobanteCreateSchema, user: CurrentUser
     ) -> ComprobanteReadSchema:
+        self._assert_pedido_facturable(data.pedido_id)
         total = sum(
             ((i.cantidad * i.precio_unitario).quantize(Decimal("0.0001")) for i in data.items),
             Decimal("0"),
@@ -82,11 +154,20 @@ class VentasService:
         if comp.bloqueado or comp.cae:
             raise conflict("El comprobante ya tiene CAE", "COMPROBANTE_LOCKED")
 
-        customer = self._db.get(Customer, comp.cliente_id)
-        doc_tipo, doc_nro = documento_receptor(
-            getattr(customer, "cuit", None),
-            getattr(customer, "dni", None),
-        )
+        customer = self._exigir_cliente(comp.cliente_id)
+        if not self._tiene_remito_que_ya_desconto(comp):
+            self._inventario.apply_items_stock_delta(
+                items=list(comp.items or []),
+                signo=-1,
+                tipo="comprobante_venta",
+                user_id=user.uid,
+                referencia_tipo="comprobante",
+                referencia_id=str(comp.id),
+                motivo=f"Comprobante {comp.numero_interno}",
+                commit=False,
+            )
+
+        doc_tipo, doc_nro = documento_receptor(customer.cuit, customer.dni)
         secuencial = self._repo.next_numero_fiscal(
             data.punto_venta, data.tipo_comprobante, data.letra
         )
@@ -95,8 +176,6 @@ class VentasService:
         comp.letra = data.letra
         comp.punto_venta = data.punto_venta
         comp.numero_fiscal = numero_str
-        self._db.commit()
-        self._db.refresh(comp)
 
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
@@ -122,7 +201,7 @@ class VentasService:
         comp.fecha_emision_fiscal = now
 
         if not comp.cta_cte_impactada and comp.saldo_pendiente > 0:
-            apply_customer_saldo(self._db, comp.cliente_id, comp.saldo_pendiente)
+            apply_customer_saldo(self._db, customer.id, comp.saldo_pendiente)
             comp.cta_cte_impactada = True
 
         self._repo.add_audit(
@@ -141,6 +220,177 @@ class VentasService:
         self._db.refresh(comp)
         return ComprobanteReadSchema.model_validate(comp)
 
+    def _lineas_nota(self, origen: Comprobante, data: NotaCreditoSchema) -> list[dict[str, Any]]:
+        origen_items = [dict(item) for item in origen.items or []]
+        pendientes: dict[str, Decimal] = {}
+        for item in origen_items:
+            producto_id = str(item.get("producto_id") or "")
+            if not producto_id:
+                continue
+            pendiente = _q(_q(item.get("cantidad")) - _q(item.get("cantidad_acreditada")))
+            if pendiente > 0:
+                pendientes[producto_id] = _q(pendientes.get(producto_id, Decimal("0")) + pendiente)
+        if not pendientes:
+            raise conflict("El comprobante origen ya esta anulado", "ORIGEN_ANULADO")
+
+        pedido = _pedido_nota(pendientes, data.items)
+        lineas: list[dict[str, Any]] = []
+        restante = dict(pedido)
+        for item in origen_items:
+            producto_id = str(item.get("producto_id") or "")
+            tomar = min(
+                _q(_q(item.get("cantidad")) - _q(item.get("cantidad_acreditada"))),
+                restante.get(producto_id, Decimal("0")),
+            )
+            if tomar <= 0:
+                continue
+            precio = _q(item.get("precio_unitario"))
+            lineas.append(
+                {
+                    "producto_id": producto_id,
+                    "cantidad": str(tomar),
+                    "precio_unitario": str(precio),
+                    "subtotal": str(_q(tomar * precio)),
+                    "nombre": item.get("nombre"),
+                }
+            )
+            restante[producto_id] = _q(restante.get(producto_id, Decimal("0")) - tomar)
+        return lineas
+
+    def _acreditar_origen(self, origen: Comprobante, lineas: list[dict[str, Any]]) -> bool:
+        restante: dict[str, Decimal] = {}
+        for linea in lineas:
+            producto_id = str(linea.get("producto_id") or "")
+            restante[producto_id] = _q(
+                restante.get(producto_id, Decimal("0")) + _q(linea.get("cantidad"))
+            )
+        habia = any(_q(item.get("cantidad_acreditada")) > 0 for item in origen.items or [])
+        actualizados: list[dict[str, Any]] = []
+        for raw in origen.items or []:
+            item = dict(raw)
+            producto_id = str(item.get("producto_id") or "")
+            tomar = min(
+                _q(_q(item.get("cantidad")) - _q(item.get("cantidad_acreditada"))),
+                restante.get(producto_id, Decimal("0")),
+            )
+            if tomar > 0:
+                item["cantidad_acreditada"] = str(_q(_q(item.get("cantidad_acreditada")) + tomar))
+                restante[producto_id] = _q(restante.get(producto_id, Decimal("0")) - tomar)
+            actualizados.append(item)
+        origen.items = actualizados
+        cubre = all(
+            _q(item.get("cantidad_acreditada")) >= _q(item.get("cantidad")) for item in actualizados
+        )
+        return cubre and not habia
+
+    def _remitos_vinculados(self, origen: Comprobante) -> list[Remito]:
+        stmt = select(RemitoComprobanteVinculo).where(
+            RemitoComprobanteVinculo.comprobante_id == origen.id,
+            RemitoComprobanteVinculo.activo.is_(True),
+        )
+        remitos: list[Remito] = []
+        vistos: set[str] = set()
+        for vinculo in self._db.scalars(stmt).all():
+            remito = self._repo.get_remito(vinculo.remito_id)
+            if remito is None:
+                continue
+            clave = str(remito.id)
+            if clave not in vistos:
+                remitos.append(remito)
+                vistos.add(clave)
+        if origen.pedido_id:
+            pedido = self._db.get(Pedido, origen.pedido_id)
+            if pedido is not None and pedido.remito_id and pedido.remito_id not in vistos:
+                try:
+                    extra = self._repo.get_remito(uuid.UUID(str(pedido.remito_id)))
+                except ValueError:
+                    extra = None
+                if extra is not None:
+                    remitos.append(extra)
+        return remitos
+
+    def _devolver_stock_nc(
+        self,
+        origen: Comprobante,
+        lineas: list[dict[str, Any]],
+        user: CurrentUser,
+        nota_id: str,
+    ) -> list[str]:
+        remitos = self._remitos_vinculados(origen)
+        if not remitos:
+            self._inventario.apply_items_stock_delta(
+                items=lineas,
+                signo=1,
+                tipo="nota_credito",
+                user_id=user.uid,
+                referencia_tipo="comprobante",
+                referencia_id=nota_id,
+                motivo=f"Nota de credito {nota_id}",
+                commit=False,
+            )
+            return []
+
+        restante: dict[str, Decimal] = {}
+        for linea in lineas:
+            producto_id = str(linea.get("producto_id") or "")
+            restante[producto_id] = _q(
+                restante.get(producto_id, Decimal("0")) + _q(linea.get("cantidad"))
+            )
+        desvinculados: list[str] = []
+        for remito in remitos:
+            nuevos: list[dict[str, Any]] = []
+            devueltos: list[dict[str, Any]] = []
+            for raw in remito.items or []:
+                item = dict(raw)
+                producto_id = str(item.get("producto_id") or "")
+                cantidad = _q(item.get("cantidad"))
+                tomar = min(cantidad, restante.get(producto_id, Decimal("0")))
+                if tomar > 0:
+                    precio = _q(item.get("precio_unitario"))
+                    devueltos.append(
+                        {
+                            "producto_id": producto_id,
+                            "cantidad": str(tomar),
+                            "precio_unitario": str(precio),
+                            "subtotal": str(_q(tomar * precio)),
+                            "nombre": item.get("nombre"),
+                        }
+                    )
+                    restante[producto_id] = _q(restante.get(producto_id, Decimal("0")) - tomar)
+                    cantidad = _q(cantidad - tomar)
+                if cantidad > 0:
+                    precio = _q(item.get("precio_unitario"))
+                    item["cantidad"] = str(cantidad)
+                    item["subtotal"] = str(_q(cantidad * precio))
+                    nuevos.append(item)
+            if not devueltos:
+                continue
+            self._inventario.apply_items_stock_delta(
+                items=devueltos,
+                signo=1,
+                tipo="nota_credito",
+                user_id=user.uid,
+                referencia_tipo="remito",
+                referencia_id=str(remito.id),
+                motivo=f"Nota de credito {nota_id}",
+                commit=False,
+            )
+            remito.items = nuevos
+            remito.total = _q(sum((_q(item.get("subtotal")) for item in nuevos), Decimal("0")))
+            if nuevos:
+                continue
+            for vinculo in self._repo.vinculos_activos_por_remito(remito.id):
+                if vinculo.comprobante_id == origen.id:
+                    self._repo.desactivar_vinculo(vinculo)
+            remito.stock_revertido = True
+            remito.estado = EstadoRemito.STOCK_REVERTIDO.value
+            if origen.pedido_id:
+                pedido = self._db.get(Pedido, origen.pedido_id)
+                if pedido is not None and pedido.remito_id == str(remito.id):
+                    pedido.remito_id = None
+            desvinculados.append(str(remito.id))
+        return desvinculados
+
     def crear_nota_credito(
         self,
         comprobante_origen_id: uuid.UUID,
@@ -152,13 +402,17 @@ class VentasService:
             raise bad_request("Solo comprobantes emitidos pueden recibir NC", "ORIGEN_INVALID")
         if origen.estado_fiscal == EstadoFiscal.ANULADO.value:
             raise conflict("El comprobante origen ya esta anulado", "ORIGEN_ANULADO")
+        lineas = self._lineas_nota(origen, data)
+        total = _q(sum((_q(linea.get("subtotal")) for linea in lineas), Decimal("0")))
+        if total <= 0:
+            raise bad_request("La nota de crédito no tiene importe", "NC_SIN_PENDIENTE")
+        self._exigir_cliente(origen.cliente_id)
 
-        items_dict = list(origen.items)
         nc = self._repo.create_comprobante(
             numero_interno=self._repo.next_numero_interno(),
             cliente_id=origen.cliente_id,
-            items=items_dict,
-            total=origen.total,
+            items=lineas,
+            total=total,
             pedido_id=origen.pedido_id,
             pedido_numero=origen.pedido_numero,
             observaciones=data.motivo,
@@ -166,29 +420,23 @@ class VentasService:
         nc.es_nota_credito = True
         nc.comprobante_origen_id = origen.id
         nc.saldo_pendiente = Decimal("0")
-
         secuencial = self._repo.next_numero_fiscal(origen.punto_venta, "NC", origen.letra)
         numero_str = str(secuencial).zfill(8)
         nc.tipo_comprobante = "NC"
         nc.letra = origen.letra
         nc.punto_venta = origen.punto_venta
         nc.numero_fiscal = numero_str
-        self._db.commit()
-        self._db.refresh(nc)
-        self._db.refresh(origen)
-
         afip_result = self._afip.emitir(
             AfipEmissionRequest(
                 tipo_comprobante="NC",
                 letra=origen.letra,
                 punto_venta=origen.punto_venta,
                 numero_fiscal=secuencial,
-                total=origen.total,
+                total=total,
                 cliente_id=origen.cliente_id,
                 cae_manual=None,
             )
         )
-
         now = datetime.now(UTC)
         nc.numero_fiscal = afip_result.numero_fiscal or numero_str
         nc.cae = afip_result.cae
@@ -197,22 +445,40 @@ class VentasService:
         nc.bloqueado = True
         nc.fecha_emision_fiscal = now
 
-        origen.estado_fiscal = EstadoFiscal.ANULADO.value
-        deuda = Decimal(str(origen.saldo_pendiente))
-        origen.saldo_pendiente = Decimal("0")
-        if origen.cta_cte_impactada and deuda > 0:
-            apply_customer_saldo(self._db, origen.cliente_id, -deuda)
-            origen.cta_cte_impactada = False
-
+        es_total_de_una = self._acreditar_origen(origen, lineas)
+        cubre = all(
+            _q(item.get("cantidad_acreditada")) >= _q(item.get("cantidad"))
+            for item in origen.items or []
+        )
+        deuda = _q(origen.saldo_pendiente)
+        acreditar = min(deuda, total)
+        origen.saldo_pendiente = _q(deuda - acreditar)
+        if origen.cta_cte_impactada and acreditar > 0:
+            apply_customer_saldo(self._db, origen.cliente_id, -acreditar)
+        if cubre:
+            origen.estado_fiscal = EstadoFiscal.ANULADO.value
+            if origen.saldo_pendiente <= 0:
+                origen.cta_cte_impactada = False
+        desvinculados = self._devolver_stock_nc(origen, lineas, user, str(nc.id))
         self._repo.add_audit(
             user_id=user.uid,
             action="comprobante.nota_credito",
             entity_type="comprobante",
             entity_id=str(nc.id),
-            payload={"origen_id": str(origen.id), "motivo": data.motivo},
+            payload={
+                "origen_id": str(origen.id),
+                "motivo": data.motivo,
+                "total": str(total),
+                "parcial": not cubre,
+                "remitos_desvinculados": desvinculados,
+            },
             motivo=data.motivo,
         )
-        ContabilidadService(self._db).post_nota_credito(str(origen.id), user.uid)
+        contabilidad = ContabilidadService(self._db)
+        if es_total_de_una:
+            contabilidad.post_nota_credito(str(origen.id), user.uid)
+        else:
+            contabilidad.post_nota_credito_parcial(nc, user.uid)
         self._db.commit()
         self._db.refresh(nc)
         return ComprobanteReadSchema.model_validate(nc)
@@ -328,4 +594,10 @@ class VentasService:
         )
 
     def listar_comprobantes(self) -> list[ComprobanteReadSchema]:
-        return [ComprobanteReadSchema.model_validate(c) for c in self._repo.list_comprobantes()]
+        result: list[ComprobanteReadSchema] = []
+        for comp in self._repo.list_comprobantes():
+            schema = ComprobanteReadSchema.model_validate(comp)
+            activos = [v for v in comp.vinculos_remito if v.activo]
+            remito_id = activos[0].remito_id if activos else None
+            result.append(schema.model_copy(update={"remito_id": remito_id}))
+        return result

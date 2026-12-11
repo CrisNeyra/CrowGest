@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { apiFetch, apiGet, isApiEnabled } from './httpClient';
 
 export { isApiEnabled };
+
+export const COMPROBANTES_KEY = ['ventas', 'comprobantes'];
 
 export function mapFacturaFromApi(row) {
   return {
@@ -15,6 +18,8 @@ export function mapFacturaFromApi(row) {
     estadoFiscal: row.estado_fiscal,
     esNotaCredito: Boolean(row.es_nota_credito),
     cae: row.cae,
+    bloqueado: Boolean(row.bloqueado),
+    remitoId: row.remito_id || null,
     items: row.items || [],
     ctaCteImpactada: Boolean(row.cta_cte_impactada),
     fecha: row.created_at || row.fecha_emision_fiscal,
@@ -25,6 +30,14 @@ export function mapFacturaFromApi(row) {
 export async function fetchComprobantes() {
   const rows = await apiGet('/api/v1/ventas/comprobantes');
   return rows.map(mapFacturaFromApi);
+}
+
+export function useComprobantesQuery(options = {}) {
+  return useQuery({
+    queryKey: COMPROBANTES_KEY,
+    queryFn: fetchComprobantes,
+    enabled: options.enabled !== false,
+  });
 }
 
 export async function crearComprobanteBorrador(payload) {
@@ -52,5 +65,11 @@ export async function desvincularRemitoComprobante(remitoId, comprobanteId, payl
   return apiFetch(`/api/v1/ventas/remitos/${remitoId}/desvincular/${comprobanteId}`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function vincularRemitoComprobante(remitoId, comprobanteId) {
+  return apiFetch(`/api/v1/ventas/remitos/${remitoId}/vincular/${comprobanteId}`, {
+    method: 'POST',
   });
 }

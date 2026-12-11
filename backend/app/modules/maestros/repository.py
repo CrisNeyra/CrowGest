@@ -35,7 +35,10 @@ class MaestrosRepository:
         stmt = select(Product).order_by(Product.nombre)
         return list(self._db.scalars(stmt).all())
 
-    def get_product(self, product_id: str) -> Product | None:
+    def get_product(self, product_id: str, *, for_update: bool = False) -> Product | None:
+        if for_update and self._db.get_bind().dialect.name == "postgresql":
+            stmt = select(Product).where(Product.id == product_id).with_for_update()
+            return self._db.scalar(stmt)
         return self._db.get(Product, product_id)
 
     def add_product(self, product: Product) -> Product:

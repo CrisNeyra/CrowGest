@@ -13,18 +13,22 @@ const DEMO_USER = {
 
 const AuthContext = createContext();
 
+function hasDemoSession() {
+  try {
+    return isDemoAccessEnabled() && sessionStorage.getItem(DEMO_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!auth) {
-      try {
-        if (isDemoAccessEnabled() && sessionStorage.getItem(DEMO_SESSION_KEY) === '1') {
-          setCurrentUser(DEMO_USER);
-        }
-      } catch {
-        /* sessionStorage no disponible */
+      if (hasDemoSession()) {
+        setCurrentUser(DEMO_USER);
       }
       setLoading(false);
       return undefined;
@@ -33,11 +37,18 @@ export function AuthProvider({ children }) {
     const unsubscribe = onAuthStateChanged(
       auth,
       (user) => {
-        setCurrentUser(user);
+        if (hasDemoSession()) {
+          setCurrentUser(DEMO_USER);
+        } else {
+          setCurrentUser(user);
+        }
         setLoading(false);
       },
       (error) => {
         console.error('Firebase auth no pudo inicializarse:', error);
+        if (hasDemoSession()) {
+          setCurrentUser(DEMO_USER);
+        }
         setLoading(false);
       }
     );

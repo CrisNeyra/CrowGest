@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, apiPost } from './httpClient';
 
 export function mapCuentaFromApi(row) {
@@ -167,4 +168,45 @@ export function applyConciliacionSuggestions(rows, suggestions) {
       selected: Boolean(match.selected),
     };
   });
+}
+
+const PAGOS_KEY = ['tesoreria', 'pagos'];
+const MOV_TES_KEY = ['tesoreria', 'movimientos'];
+const CUENTAS_KEY = ['tesoreria', 'cuentas'];
+
+export function usePagosQuery({ enabled = true } = {}) {
+  return useQuery({ queryKey: PAGOS_KEY, enabled, queryFn: fetchPagos });
+}
+
+export function useCreatePago() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createPagoApi,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PAGOS_KEY });
+      qc.invalidateQueries({ queryKey: ['maestros', 'clientes'] });
+      qc.invalidateQueries({ queryKey: ['maestros', 'proveedores'] });
+      qc.invalidateQueries({ queryKey: ['ventas', 'comprobantes'] });
+    },
+  });
+}
+
+export function useAnularPago() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: anularPagoApi,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: PAGOS_KEY });
+      qc.invalidateQueries({ queryKey: ['maestros', 'clientes'] });
+      qc.invalidateQueries({ queryKey: ['maestros', 'proveedores'] });
+    },
+  });
+}
+
+export function useCuentasTesoreriaQuery({ enabled = true } = {}) {
+  return useQuery({ queryKey: CUENTAS_KEY, enabled, queryFn: fetchCuentasTesoreria });
+}
+
+export function useMovimientosTesoreriaQuery({ enabled = true } = {}) {
+  return useQuery({ queryKey: MOV_TES_KEY, enabled, queryFn: fetchMovimientosTesoreria });
 }

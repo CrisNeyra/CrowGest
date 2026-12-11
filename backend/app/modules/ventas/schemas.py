@@ -48,9 +48,15 @@ class DesvincularSchema(BaseModel):
     revertir_cta_cte: bool = False
 
 
+class NotaCreditoLineaSchema(BaseModel):
+    producto_id: str
+    cantidad: Decimal = Field(gt=0)
+
+
 class NotaCreditoSchema(BaseModel):
     motivo: str = Field(min_length=3, max_length=500)
     usar_cae_simulado: bool = True
+    items: list[NotaCreditoLineaSchema] | None = None
 
 
 class ComprobanteReadSchema(BaseModel):
@@ -74,6 +80,7 @@ class ComprobanteReadSchema(BaseModel):
     saldo_pendiente: Decimal
     cta_cte_impactada: bool
     items: list[dict[str, object]]
+    remito_id: UUID | None = None
     created_at: datetime
     fecha_emision_fiscal: datetime | None
 

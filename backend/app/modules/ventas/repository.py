@@ -6,9 +6,9 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from app.core.numbering import next_prefixed_number
+from app.core.sequence_model import next_document_numero
 from app.modules.ventas.models import (
     AuditLog,
     Comprobante,
@@ -57,8 +57,14 @@ class VentasRepository:
         return self._db.get(Remito, remito_id)
 
     def list_comprobantes(self, limit: int = 100) -> list[Comprobante]:
-        stmt = select(Comprobante).order_by(Comprobante.created_at.desc()).limit(limit)
-        return list(self._db.scalars(stmt).all())
+        cap = max(1, min(limit, 200))
+        stmt = (
+            select(Comprobante)
+            .options(selectinload(Comprobante.vinculos_remito))
+            .order_by(Comprobante.created_at.desc())
+            .limit(cap)
+        )
+        return list(self._db.scalars(stmt).unique().all())
 
     def vinculos_activos_por_remito(self, remito_id: uuid.UUID) -> list[RemitoComprobanteVinculo]:
         stmt = select(RemitoComprobanteVinculo).where(
@@ -119,7 +125,7 @@ class VentasRepository:
         vinculo.activo = False
 
     def next_numero_interno(self) -> str:
-        return next_prefixed_number(self._db, Comprobante.numero_interno, "F")
+        return next_document_numero(self._db, "F", "F", column=Comprobante.numero_interno)
 
     def next_numero_fiscal(self, punto_venta: int, tipo_comprobante: str, letra: str) -> int:
         stmt = select(func.max(Comprobante.numero_fiscal)).where(

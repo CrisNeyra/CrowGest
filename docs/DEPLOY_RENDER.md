@@ -36,18 +36,27 @@ Guía para desplegar **CrowGest API** en [Render](https://render.com) con Postgr
 
 | Variable | Valor |
 |----------|-------|
-| `ENVIRONMENT` | `production` |
+| `ENVIRONMENT` | `staging` (API con CAE simulado). Usá `production` solo con `AFIP_MODE=homologacion` o `production` y certificados |
 | `DEBUG` | `false` |
 | `AUTH_DISABLED` | `false` |
 | `DATABASE_URL` | URL de Postgres (Render inyecta `postgresql://`; el backend normaliza a `postgresql+psycopg://`) |
 | `CORS_ORIGINS` | `["https://crowgest.vercel.app","http://localhost:5173"]` |
 | `FIREBASE_PROJECT_ID` | ID del proyecto Firebase |
 | `FIREBASE_CREDENTIALS_JSON` | JSON del service account (pegar inline o path) |
-| `AFIP_MODE` | `simulated` (hasta tener certificados) |
+| `AFIP_MODE` | `simulated` en staging. En production fiscal: `homologacion` o `production` |
 
 ## Migraciones
 
 El script [`backend/scripts/render_start.sh`](../backend/scripts/render_start.sh) ejecuta `alembic upgrade head` antes de arrancar uvicorn.
+
+Head unico: `20261210_015`. Si una base local aplico la revision ramificada `20260824_008` (eliminada), hacer:
+
+```bash
+alembic stamp 20260819_012
+alembic upgrade head
+```
+
+(solo si esas columnas ya existen; si no, `upgrade head` alcanza).
 
 Para migrar manualmente desde Render Shell:
 
@@ -59,7 +68,7 @@ alembic upgrade head
 
 ```bash
 curl https://<tu-servicio>.onrender.com/api/v1/health
-# {"status":"ok","version":"0.1.0","environment":"production"}
+# {"status":"ok","version":"0.1.0","environment":"staging"}
 ```
 
 Con JWT válido:
@@ -69,16 +78,18 @@ curl -H "Authorization: Bearer <token>" \
   https://<tu-servicio>.onrender.com/api/v1/maestros/clientes
 ```
 
-## Vercel (solo cuando esté estable)
+## Vercel (frontend productivo)
 
-En **Preview** (no Production todavía):
+En **Production** y Preview:
 
 | Variable | Valor |
 |----------|-------|
 | `VITE_DATA_SOURCE` | `api` |
 | `VITE_API_URL` | `https://<tu-servicio>.onrender.com` |
 
-Production sigue con `VITE_DATA_SOURCE=firestore` hasta validar el flujo completo en Preview.
+No uses Firestore como origen operativo. En producción el frontend fuerza `api` salvo `VITE_ALLOW_FIRESTORE_LEGACY=true`. Sin `VITE_API_URL` el build no habla con el backend.
+
+El blueprint de Render queda en `ENVIRONMENT=staging` y `AFIP_MODE=simulated` (plan free). Eso no es operación fiscal: `production` rechaza el modo simulado.
 
 ## Troubleshooting
 

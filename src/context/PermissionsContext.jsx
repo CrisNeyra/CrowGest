@@ -15,6 +15,9 @@ import {
 } from '../utils/permissions';
 import { clearActivePermissions, setActivePermissions } from '../utils/permissionStore';
 import { DEMO_ACCESS, isDemoUser } from '../config/demoAccess';
+import { isApiEnabled } from '../api/httpClient';
+import { asignarRolApi, fetchUsuarioActual, fetchUsuariosApi } from '../api/usuariosApi';
+import { auth } from '../firebase';
 
 const PermissionsContext = createContext();
 
@@ -34,7 +37,38 @@ export function PermissionsProvider({ children }) {
       return undefined;
     }
 
-    if (!db) {
+    if (isApiEnabled() && !isDemoUser(currentUser.email)) {
+      let cancelled = false;
+      setLoading(true);
+      fetchUsuarioActual()
+        .then((me) => {
+          if (cancelled) return;
+          const rol = me.rol || 'vendedor';
+          setProfile({
+            id: me.uid,
+            email: me.email || currentUser.email || '',
+            nombre: me.nombre || currentUser.displayName || currentUser.email || 'Usuario',
+            rol,
+          });
+          const perms = me.permissions?.includes('*')
+            ? getPermissionsForRole('admin')
+            : me.permissions?.length
+              ? me.permissions
+              : getPermissionsForRole(rol);
+          setPermissions(perms);
+          setActivePermissions(perms);
+          setLoading(false);
+        })
+        .catch((error) => {
+          console.error('No se pudo leer el perfil desde la API:', error);
+          if (!cancelled) setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!db || isDemoUser(currentUser.email)) {
       const rol = isDemoUser(currentUser.email) ? DEMO_ACCESS.role : 'vendedor';
       const localProfile = {
         id: currentUser.uid,
@@ -90,17 +124,51 @@ export function PermissionsProvider({ children }) {
   }, [currentUser]);
 
   useEffect(() => {
-    if (!currentUser || !db || !checkPermission(permissions, 'users:manage')) {
+    if (!currentUser || !checkPermission(permissions, 'users:manage')) {
       setUsuarios([]);
       return undefined;
     }
 
-    const unsub = onSnapshot(collection(db, 'usuarios'), (snapshot) => {
-      const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-      setUsuarios(list.sort((a, b) => (a.email || '').localeCompare(b.email || '')));
-    });
+    let cancelled = false;
+    let unsub = () => {};
 
-    return unsub;
+    const escucharFirestore = () => {
+      if (!db) return;
+      unsub = onSnapshot(collection(db, 'usuarios'), (snapshot) => {
+        if (cancelled) return;
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setUsuarios(list.sort((a, b) => (a.email || '').localeCompare(b.email || '')));
+      });
+    };
+
+    if (isApiEnabled()) {
+      fetchUsuariosApi()
+        .then((payload) => {
+          if (cancelled) return;
+          if (payload?.fuente === 'firebase') {
+            const list = (payload.usuarios || []).map((user) => ({
+              id: user.uid,
+              email: user.email || '',
+              nombre: user.nombre || '',
+              rol: user.rol,
+            }));
+            setUsuarios(list.sort((a, b) => (a.email || '').localeCompare(b.email || '')));
+            return;
+          }
+          escucharFirestore();
+        })
+        .catch((error) => {
+          console.error('No se pudo listar usuarios desde la API:', error);
+          if (!cancelled) escucharFirestore();
+        });
+    } else {
+      escucharFirestore();
+    }
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, [currentUser, permissions]);
 
   const can = (permission) => checkPermission(permissions, permission);
@@ -112,10 +180,26 @@ export function PermissionsProvider({ children }) {
     if (!ROLES[rol]) {
       throw new Error('Rol inválido');
     }
-    await updateDoc(doc(db, 'usuarios', uid), {
-      rol,
-      updatedAt: new Date().toISOString(),
-    });
+    if (import.meta.env.PROD && !isApiEnabled()) {
+      throw new Error('VITE_API_URL es obligatorio para asignar roles');
+    }
+    if (isApiEnabled()) {
+      const result = await asignarRolApi(uid, rol);
+      if (uid === currentUser?.uid) {
+        await auth?.currentUser?.getIdToken(true);
+      }
+      if (import.meta.env.PROD && result?.claims_synced === false) {
+        throw new Error(
+          'No se pudieron sincronizar los claims de Firebase. El usuario debe reingresar cuando el backend tenga credenciales.'
+        );
+      }
+    }
+    if (db) {
+      await updateDoc(doc(db, 'usuarios', uid), {
+        rol,
+        updatedAt: new Date().toISOString(),
+      });
+    }
     if (uid === currentUser?.uid) {
       const perms = getPermissionsForRole(rol);
       setPermissions(perms);

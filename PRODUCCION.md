@@ -1,6 +1,8 @@
 # Checklist de Deploy Produccion
 
-Checklist operativo para pasar CrowGest a un entorno productivo con Firebase Auth, Firestore y las reglas endurecidas por rol.
+Fuente de verdad operativa: **PostgreSQL via FastAPI**. Firebase Auth para el login. El perfil de la sesión sale de `GET /api/v1/usuarios/me` cuando la API responde; Firestore `usuarios` queda como respaldo si Firebase Admin no está configurado.
+
+Checklist para Vercel: `VITE_API_URL` es obligatorio (en producción el frontend fuerza la API). Render hoy publica `ENVIRONMENT=staging` y `AFIP_MODE=simulated` en plan free: sirve para probar, no para emitir CAE real.
 
 ## 1. Preparacion local
 
@@ -51,6 +53,8 @@ Checklist operativo para pasar CrowGest a un entorno productivo con Firebase Aut
   VITE_FIREBASE_STORAGE_BUCKET=
   VITE_FIREBASE_MESSAGING_SENDER_ID=
   VITE_FIREBASE_APP_ID=
+  VITE_DATA_SOURCE=api
+  VITE_API_URL=https://<api>.onrender.com
   ```
 - Verificar que las variables correspondan al mismo proyecto usado para desplegar las rules.
 - No subir archivos `.env` con credenciales reales al repositorio.

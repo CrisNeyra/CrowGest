@@ -15,8 +15,9 @@ Ningún sistema queda sin riesgos. Este documento lista lo ya cerrado en código
 - Mutaciones de maestros en UI/DataContext con `maestros:write`.
 - Headers en `vercel.json` (CSP, HSTS, frame deny).
 - Firestore: tesorería/auditoría no las lee un vendedor; vendedor solo crea (no update/delete) en clientes/ventas/pedidos.
-- Script de custom claims: `backend/scripts/sync_firebase_claims.py`.
-- CI: job `security-scan` (npm audit, pip-audit, gitleaks).
+- Script de custom claims: `backend/scripts/sync_firebase_claims.py` (fallback).
+- Cambio de rol en Configuración llama `PATCH /api/v1/usuarios/{uid}/rol`.
+- CI: job `security-scan`: `npm run audit:prod` bloquea high/critical en **dependencias directas** (allowlist: `xlsx`, `firebase` sin parche usable); `pip-audit` bloquea; gitleaks.
 
 ## Herramientas
 
@@ -32,4 +33,5 @@ Ningún sistema queda sin riesgos. Este documento lista lo ya cerrado en código
 
 - No subir `.env` con `VITE_DEMO_PASSWORD`.
 - No usar `AUTH_DISABLED=true`.
-- Tras cambiar un rol en Firestore, correr `sync_firebase_claims.py` (el usuario debe re-loguearse).
+- No dejar `VITE_DATA_SOURCE=firestore` en Vercel Production.
+- Tras cambiar un rol, confirmar `claims_synced: true`; el usuario debe refrescar sesión.

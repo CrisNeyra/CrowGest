@@ -25,6 +25,7 @@ const METADATA_KEYS = [
   'fechaAutorizacion',
   'fechaRemito',
   'remitoNumero',
+  'canal',
 ];
 
 function mapItemFromApi(item) {
@@ -106,6 +107,7 @@ function mapPedidoFromApi(row) {
     fecha: row.created_at,
     createdAt: row.created_at,
     fechaAutorizacion: row.fecha_autorizacion || meta.fechaAutorizacion || null,
+    canal: meta.canal || null,
     ...spreadMetadata(meta),
   };
 }
@@ -123,6 +125,7 @@ function mapRemitoFromApi(row) {
     observaciones: row.observaciones || '',
     estado: row.estado === 'emitido' ? 'emitido' : row.estado,
     stockRevertido: row.stock_revertido ?? false,
+    facturaIds: row.factura_ids || [],
     fecha: row.created_at,
     createdAt: row.created_at,
   };
@@ -302,10 +305,65 @@ export function useCancelarPedido() {
   });
 }
 
+const SKIP_GLOBAL_RELOAD = { skipGlobalReload: true };
+
+export async function anularRemitoApi(remitoId, motivo = 'Anulación de remito') {
+  const row = await apiPost(`/api/v1/ventas/remitos/${remitoId}/anular`, { motivo });
+  return mapRemitoFromApi(row);
+}
+
+export async function vincularRemitoApi(remitoId, comprobanteId) {
+  await apiPost(`/api/v1/ventas/remitos/${remitoId}/vincular/${comprobanteId}`, {});
+}
+
+export async function desvincularRemitoApi(remitoId, comprobanteId, opciones = {}) {
+  return apiPost(`/api/v1/ventas/remitos/${remitoId}/desvincular/${comprobanteId}`, {
+    motivo: opciones.motivo,
+    revertir_stock: Boolean(opciones.revertirStock),
+    revertir_cta_cte: Boolean(opciones.revertirCtaCte),
+  });
+}
+
+function invalidarVinculos(qc) {
+  qc.invalidateQueries({ queryKey: REMITOS_KEY });
+  qc.invalidateQueries({ queryKey: ['ventas', 'comprobantes'] });
+  qc.invalidateQueries({ queryKey: ['maestros', 'productos'] });
+  qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+}
+
+export function useAnularRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: SKIP_GLOBAL_RELOAD,
+    mutationFn: (remitoId) => anularRemitoApi(remitoId),
+    onSuccess: () => invalidarVinculos(qc),
+  });
+}
+
+export function useVincularRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: SKIP_GLOBAL_RELOAD,
+    mutationFn: ({ remitoId, comprobanteId }) => vincularRemitoApi(remitoId, comprobanteId),
+    onSuccess: () => invalidarVinculos(qc),
+  });
+}
+
+export function useDesvincularRemito() {
+  const qc = useQueryClient();
+  return useMutation({
+    meta: SKIP_GLOBAL_RELOAD,
+    mutationFn: ({ remitoId, comprobanteId, opciones }) =>
+      desvincularRemitoApi(remitoId, comprobanteId, opciones),
+    onSuccess: () => invalidarVinculos(qc),
+  });
+}
+
 export function useEmitirRemito() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ pedido, observaciones = '' }) => emitirRemitoApi(pedido, observaciones),
+    mutationFn: ({ pedido, observaciones = '', extras = {} }) =>
+      emitirRemitoApi(pedido, observaciones, extras),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: REMITOS_KEY });
       qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
@@ -359,4 +417,27 @@ export async function createMostradorApi(venta) {
     fecha: row.created_at,
     createdAt: row.created_at,
   };
+}
+
+const MOSTRADOR_KEY = ['ventas', 'mostrador'];
+
+export function useMostradorQuery(options = {}) {
+  return useQuery({
+    queryKey: MOSTRADOR_KEY,
+    queryFn: fetchMostrador,
+    enabled: options.enabled !== false,
+  });
+}
+
+export function useCreateMostrador() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (venta) => createMostradorApi(venta),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: MOSTRADOR_KEY });
+      qc.invalidateQueries({ queryKey: PEDIDOS_KEY });
+      qc.invalidateQueries({ queryKey: REMITOS_KEY });
+      qc.invalidateQueries({ queryKey: ['maestros', 'productos'] });
+    },
+  });
 }

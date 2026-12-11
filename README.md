@@ -37,13 +37,13 @@ flowchart LR
 | Maestros — clientes | API PostgreSQL | Migrado (`VITE_DATA_SOURCE=api`) |
 | Maestros — productos | API PostgreSQL | Migrado (`VITE_DATA_SOURCE=api`) |
 | Maestros — proveedores | API PostgreSQL | Migrado (`VITE_DATA_SOURCE=api`) |
-| Maestros — vendedores, condiciones, bonificaciones | Firestore | Pendiente |
+| Maestros — vendedores, condiciones, bonificaciones | API PostgreSQL | Migrado (`API_MANAGED_COLLECTIONS`) |
 | Stock kardex / movimientos | API PostgreSQL | Migrado (`inventario` + `inventarioApi.js`) |
-| Ventas (presupuestos, pedidos, remitos) | API PostgreSQL | Migrado (`ventasApi.js` + `DataContext`) |
-| Comprobantes fiscales / AFIP | FastAPI + PostgreSQL | Implementado |
-| Compras | Firestore → API | Backend listo; frontend pendiente |
-| Tesorería / Cta. Cte. | Firestore → API | Backend listo; frontend pendiente |
-| Comisiones / Reportes | Firestore → API | Roadmap |
+| Ventas (presupuestos, pedidos, remitos, vínculos) | API PostgreSQL | Migrado. Anular y vincular remito van por la API |
+| Comprobantes fiscales / AFIP | FastAPI + PostgreSQL | Implementado (CAE simulado fuera de production) |
+| Compras | API PostgreSQL | Migrado, incluida anulación de remito de compra |
+| Tesorería / Cta. Cte. | API PostgreSQL | Migrado |
+| Comisiones / Reportes | API PostgreSQL | Agregados dentro de `reportes`, sin módulo `comisiones/` |
 
 ## Logros técnicos
 

@@ -97,18 +97,18 @@ def listar_pagos(
 def crear_pago(
     data: PagoCreateSchema,
     service: TesoreriaService = Depends(_service),
-    _user: CurrentUser = Depends(require_permission("payments:create")),
+    user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> PagoReadSchema:
-    return service.create_pago(data)
+    return service.create_pago(data, user)
 
 
 @router.post("/pagos/{pago_id}/anular", response_model=PagoReadSchema)
 def anular_pago(
     pago_id: str,
     service: TesoreriaService = Depends(_service),
-    _user: CurrentUser = Depends(require_permission("payments:create")),
+    user: CurrentUser = Depends(require_permission("payments:create")),
 ) -> PagoReadSchema:
-    return service.anular_pago(pago_id)
+    return service.anular_pago(pago_id, user)
 
 
 @router.post("/conciliacion/sugerencias", response_model=ConciliacionResponseSchema)

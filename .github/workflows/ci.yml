@@ -17,6 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run test
       - run: npm run build
 
@@ -54,13 +55,50 @@ jobs:
       - name: mypy
         working-directory: backend
         run: uv run mypy app
+      - name: Alembic un solo head
+        working-directory: backend
+        run: uv run python -c "from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config('alembic.ini')).get_heads(); assert len(h)==1, h; print('head', h[0])"
       - name: pytest
         working-directory: backend
-        run: uv run pytest -q --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.compras.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov-fail-under=80
+        run: uv run pytest -q --cov=app.modules.maestros.service --cov=app.modules.inventario.service --cov=app.modules.ventas.operaciones_service --cov=app.modules.ventas.service --cov=app.modules.compras.service --cov=app.modules.tesoreria.service --cov=app.modules.tesoreria.conciliacion_ai --cov=app.modules.reportes.service --cov=app.core.rbac --cov=app.core.numbering --cov=app.modules.ctacte.service --cov=app.modules.contabilidad.service --cov=app.modules.comisiones.service --cov-fail-under=80
         env:
           ENVIRONMENT: test
           DATABASE_URL: sqlite+pysqlite:///:memory:
           AUTH_DISABLED: "true"
+
+  alembic-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: crowgest
+          POSTGRES_PASSWORD: crowgest
+          POSTGRES_DB: crowgest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crowgest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias backend
+        working-directory: backend
+        run: uv sync --all-extras
+      - name: Alembic upgrade head
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+psycopg://crowgest:crowgest@localhost:5432/crowgest
+          ENVIRONMENT: development
+        run: uv run alembic upgrade head
 
   e2e-api:
     runs-on: ubuntu-latest
@@ -119,13 +157,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
-      - name: npm audit
-        run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
+      - name: npm audit (prod, high+)
+        run: npm run audit:prod
       - name: pip-audit
         working-directory: backend
         run: uv sync --all-extras && uvx pip-audit
-        continue-on-error: true
       - name: Gitleaks
         uses: gitleaks/gitleaks-action@v2
         env:

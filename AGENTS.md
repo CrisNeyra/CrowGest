@@ -19,7 +19,7 @@ Cumple con normativa AFIP/ARCA (IVA, comprobantes A/B/C/M, NC/ND, CAE).
 # Stack
 
 - **Frontend**: React 18 + Vite + Tailwind CSS + React Router DOM 6 + TanStack Query v5 + Framer Motion + Lucide React + Sonner. Exportación con jsPDF / jspdf-autotable / xlsx.
-- **Backend**: Python 3.12 + FastAPI + SQLAlchemy 2.x + Pydantic v2 + Alembic + PostgreSQL 16 (SQLite en desarrollo).
+- **Backend**: Python 3.12 + FastAPI + SQLAlchemy 2.x + Pydantic v2 + Alembic + PostgreSQL 16 (SQLite solo en tests y e2e).
 - **Auth**: Firebase Auth (el backend valida el JWT con `firebase-admin`).
 - **Tooling**: `uv` para dependencias Python, `ruff` + `mypy --strict` + `pytest` + `httpx` + `pytest-asyncio`. Frontend con ESLint + Prettier + Vitest + Testing Library.
 - **CI**: GitHub Actions (lint + tests + build + alembic check).
@@ -42,14 +42,18 @@ Cumple con normativa AFIP/ARCA (IVA, comprobantes A/B/C/M, NC/ND, CAE).
 │  │  │  ├─ compras/
 │  │  │  ├─ tesoreria/  # recibos, OP, imputaciones
 │  │  │  ├─ ctacte/
-│  │  │  ├─ comisiones/
-│  │  │  └─ reportes/
+│  │  │  ├─ inventario/
+│  │  │  ├─ contabilidad/
+│  │  │  ├─ usuarios/
+│  │  │  ├─ utilitarios/
+│  │  │  ├─ comisiones/ # agregados SQL paginados por vendedor
+│  │  │  └─ reportes/   # el listado legado delega en comisiones/
 │  │  └─ main.py
 │  ├─ alembic/
 │  ├─ tests/
 │  ├─ pyproject.toml
 │  └─ Dockerfile
-├─ docker-compose.yml   # postgres + backend + frontend
+├─ docker-compose.yml   # postgres + backend + pgadmin (profile tools)
 └─ AGENTS.md            # este archivo
 ```
 
@@ -80,7 +84,7 @@ Cada módulo backend usa el patrón: `models.py` (SQLAlchemy) → `schemas.py` (
 2. Si la tarea implica cambio de schema, generás migración Alembic (`alembic revision --autogenerate -m "..."`).
 3. Escribís el test antes o junto con la implementación (TDD liviano). Objetivo: cobertura ≥ 80 % en `service.py`.
 4. Implementás backend (modelo → schema → repository → service → router → test).
-5. Implementás frontend (hook en `src/api/<modulo>.ts` → página en `src/pages/<modulo>/` → ruta en `App.jsx` → ítem en `Sidebar.jsx`).
+5. Implementás frontend (hook en `src/api/<modulo>.ts` → página en `src/pages/` → ruta en `src/App.tsx` → ítem en `src/config/navigation.js`).
 6. Corrés: `cd backend && uv run ruff check . && uv run mypy app && uv run pytest -q` y `npm run lint && npm run test && npm run build`.
 7. Commit con Conventional Commits en español: `feat(ventas): alta de presupuesto con multilínea`, `fix(remitos): desvinculación revierte stock`. Un commit lógico por cambio.
 8. Abrís PR con descripción que incluya: motivación, cambios, capturas si hay UI, checklist (tests, migración, docs).
@@ -112,15 +116,6 @@ Cada módulo backend usa el patrón: `models.py` (SQLAlchemy) → `schemas.py` (
 
 Cuando termines un módulo, dejá una nota de "Siguiente paso sugerido".
 
-# Primera tarea
+# Estado del backend
 
-Bootstrap del backend Python:
-
-- Crear `backend/` con `pyproject.toml` (uv), `app/main.py`, `app/core/{settings,db,auth}.py`, Alembic configurado contra Postgres.
-- Endpoint `GET /api/v1/health` que devuelve `{ "status": "ok", "version": "0.1.0" }`.
-- Verificación de JWT de Firebase como dependencia `get_current_user`.
-- `docker-compose.yml` levantando `postgres:16`, `backend` y opcional `pgadmin`.
-- Test `tests/test_health.py` que pase con `pytest`.
-- README de `backend/` con instrucciones de instalación y arranque.
-
-Devolvé al final el comando exacto para levantar todo con un solo `docker compose up --build`.
+El bootstrap ya está hecho: `backend/` con health, JWT, Alembic y `docker compose up --build` (Postgres, API y pgAdmin opcional). El frontend no corre dentro de compose; se levanta con `npm run dev`. El default de datos es la API. Las comisiones viven en `backend/app/modules/comisiones/` (SQL y paginación). Reportes delega el listado legado.

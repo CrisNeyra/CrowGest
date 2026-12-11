@@ -11,17 +11,15 @@ from sqlalchemy.orm import Session
 def next_prefixed_number(db: Session, column: Any, prefix: str) -> str:
     """Devuelve PREFIX-00000N tomando el maximo existente (no count, evita huecos/duplicados)."""
 
-    stmt = (
-        select(column).where(column.like(f"{prefix}-%")).order_by(column.desc()).limit(1)
-    )
+    stmt = select(column).where(column.like(f"{prefix}-%"))
     if db.get_bind().dialect.name == "postgresql":
         stmt = stmt.with_for_update()
-    last = db.scalar(stmt)
     n = 0
-    if isinstance(last, str) and "-" in last:
-        suffix = last.rsplit("-", 1)[-1]
-        if suffix.isdigit():
-            n = int(suffix)
+    for last in db.scalars(stmt).all():
+        if isinstance(last, str) and "-" in last:
+            suffix = last.rsplit("-", 1)[-1]
+            if suffix.isdigit():
+                n = max(n, int(suffix))
     return f"{prefix}-{n + 1:06d}"
 
 

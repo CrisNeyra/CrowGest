@@ -104,5 +104,84 @@ test.describe('API flujo venta (sin Firebase)', () => {
     const emitido = await emitRes.json();
     expect(emitido.cae).toBeTruthy();
     expect(emitido.estado_fiscal).toBe('emitido');
+
+    const stockFinal = await request.get(`${API}/api/v1/maestros/productos`);
+    const despuesDeFactura = (await stockFinal.json()).find((p) => p.id === producto.id);
+    expect(Number(despuesDeFactura.stock)).toBe(49);
+  });
+
+  test('desvincular remito de borrador revierte el stock', async ({ request }) => {
+    const cliente = await (
+      await request.post(`${API}/api/v1/maestros/clientes`, { data: { nombre: 'E2E Desvincular' } })
+    ).json();
+    const producto = await (
+      await request.post(`${API}/api/v1/maestros/productos`, {
+        data: { nombre: 'E2E Stock', precio: '10', stock: 50 },
+      })
+    ).json();
+    const pedido = await (
+      await request.post(`${API}/api/v1/ventas/pedidos`, {
+        data: {
+          cliente_id: cliente.id,
+          items: [
+            {
+              producto_id: producto.id,
+              cantidad: '1',
+              precio_unitario: '10',
+              subtotal: '10',
+              nombre: 'E2E Stock',
+            },
+          ],
+        },
+      })
+    ).json();
+    expect((await request.post(`${API}/api/v1/ventas/pedidos/${pedido.id}/autorizar`, { data: {} })).ok()).toBeTruthy();
+    const remito = await (
+      await request.post(`${API}/api/v1/ventas/remitos`, {
+        data: {
+          pedido_id: pedido.id,
+          cliente_id: cliente.id,
+          items: [
+            {
+              producto_id: producto.id,
+              cantidad: '1',
+              precio_unitario: '10',
+              subtotal: '10',
+              nombre: 'E2E Stock',
+            },
+          ],
+          total: '10',
+        },
+      })
+    ).json();
+    const comp = await (
+      await request.post(`${API}/api/v1/ventas/comprobantes`, {
+        data: {
+          cliente_id: cliente.id,
+          pedido_id: pedido.id,
+          items: [
+            {
+              producto_id: producto.id,
+              cantidad: '1',
+              precio_unitario: '10',
+              subtotal: '10',
+              nombre: 'E2E Stock',
+            },
+          ],
+        },
+      })
+    ).json();
+    const vinculo = await request.post(`${API}/api/v1/ventas/remitos/${remito.id}/vincular/${comp.id}`);
+    expect(vinculo.ok()).toBeTruthy();
+    const desv = await request.post(
+      `${API}/api/v1/ventas/remitos/${remito.id}/desvincular/${comp.id}`,
+      { data: { motivo: 'prueba e2e', revertir_stock: true, revertir_cta_cte: false } }
+    );
+    expect(desv.ok()).toBeTruthy();
+    const body = await desv.json();
+    expect(body.stock_revertido).toBe(true);
+    const stock = await request.get(`${API}/api/v1/maestros/productos`);
+    const row = (await stock.json()).find((p) => p.id === producto.id);
+    expect(Number(row.stock)).toBe(50);
   });
 });

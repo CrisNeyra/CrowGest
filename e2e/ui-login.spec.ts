@@ -15,6 +15,6 @@ test.describe('UI smoke', () => {
     await expect(page).not.toHaveURL(/\/login/);
     await page.goto('/pedidos');
     await expect(page).not.toHaveURL(/\/login/);
-    await expect(page.getByRole('heading', { name: /pedidos/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^pedidos$/i })).toBeVisible({ timeout: 15_000 });
   });
 });

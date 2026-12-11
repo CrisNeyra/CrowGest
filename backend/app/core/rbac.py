@@ -5,6 +5,15 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+ALLOWED_ROLES: tuple[str, ...] = (
+    "admin",
+    "supervisor",
+    "vendedor",
+    "compras",
+    "tesoreria",
+    "contador",
+)
+
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "admin": ("*",),
     "supervisor": (

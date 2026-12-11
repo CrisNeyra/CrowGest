@@ -23,7 +23,7 @@ def test_asiento_desbalanceado(client: TestClient) -> None:
         },
     )
     assert bad.status_code == 400
-    assert bad.json()["detail"]["code"] == "ASIENTO_DESBALANCEADO"
+    assert bad.json()["code"] == "ASIENTO_DESBALANCEADO"
 
 
 def test_asiento_manual_balancea(client: TestClient) -> None:
@@ -99,7 +99,9 @@ def test_factura_genera_asiento_con_iva_y_nc_estorna(client: TestClient) -> None
     debe = sum(Decimal(str(lin["debe"])) for lin in venta["lineas"])
     haber = sum(Decimal(str(lin["haber"])) for lin in venta["lineas"])
     assert debe == haber
-    iva_line = next(lin for lin in venta["lineas"] if Decimal(str(lin["haber"])) == Decimal("21.0000"))
+    iva_line = next(
+        lin for lin in venta["lineas"] if Decimal(str(lin["haber"])) == Decimal("21.0000")
+    )
     assert iva_line["cuenta_codigo"] == "2.1.20"
 
     iva_ventas = client.get("/api/v1/contabilidad/iva/ventas")

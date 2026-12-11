@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import bad_request, conflict, not_found
-from app.core.numbering import next_prefixed_number
+from app.core.sequence_model import next_document_numero
 from app.modules.compras.models import ComprobanteProveedor
 from app.modules.contabilidad.models import Asiento, AsientoLinea, CuentaContable, PeriodoContable
 from app.modules.contabilidad.schemas import (
@@ -95,16 +95,12 @@ class ContabilidadService:
 
     def list_cuentas(self) -> list[CuentaReadSchema]:
         self.ensure_plan()
-        rows = self._db.scalars(
-            select(CuentaContable).order_by(CuentaContable.codigo)
-        ).all()
+        rows = self._db.scalars(select(CuentaContable).order_by(CuentaContable.codigo)).all()
         return [CuentaReadSchema.model_validate(r) for r in rows]
 
     def list_periodos(self) -> list[PeriodoReadSchema]:
         self.ensure_periodo()
-        rows = self._db.scalars(
-            select(PeriodoContable).order_by(PeriodoContable.anio.desc())
-        ).all()
+        rows = self._db.scalars(select(PeriodoContable).order_by(PeriodoContable.anio.desc())).all()
         return [PeriodoReadSchema.model_validate(r) for r in rows]
 
     def cerrar_periodo(self, periodo_id: str) -> PeriodoReadSchema:
@@ -205,7 +201,7 @@ class ContabilidadService:
 
         asiento = Asiento(
             id=str(uuid.uuid4()),
-            numero=next_prefixed_number(self._db, Asiento.numero, "ASI"),
+            numero=next_document_numero(self._db, "ASI", "ASI", column=Asiento.numero),
             concepto=data.concepto,
             origen_tipo=data.origen_tipo,
             origen_id=data.origen_id,
@@ -234,13 +230,14 @@ class ContabilidadService:
         if commit:
             self._db.commit()
             self._db.refresh(asiento)
-        asiento = self._db.scalar(
+        loaded = self._db.scalar(
             select(Asiento)
             .options(selectinload(Asiento.lineas).selectinload(AsientoLinea.cuenta))
             .where(Asiento.id == asiento.id)
         )
-        assert asiento is not None
-        return self._to_read(asiento)
+        if loaded is None:
+            raise not_found("Asiento no encontrado", "ASIENTO_NOT_FOUND")
+        return self._to_read(loaded)
 
     def list_asientos(self) -> list[AsientoReadSchema]:
         self.ensure_plan()
@@ -337,6 +334,32 @@ class ContabilidadService:
         self, origen_comprobante_id: str, user_id: str | None = None
     ) -> AsientoReadSchema | None:
         return self.estornar("comprobante_venta", origen_comprobante_id, user_id)
+
+    def post_nota_credito_parcial(
+        self, nota: Any, user_id: str | None = None
+    ) -> AsientoReadSchema | None:
+        origen_id = str(nota.id)
+        if self._asiento_existente("nota_credito", origen_id):
+            return None
+        total = Decimal(str(nota.total))
+        neto, iva = split_iva(total, getattr(nota, "letra", "B"))
+        numero = getattr(nota, "numero_fiscal", None) or origen_id
+        return self.registrar_asiento(
+            AsientoCreateSchema(
+                concepto=f"NC {numero}",
+                origen_tipo="nota_credito",
+                origen_id=origen_id,
+                lineas=self._lineas_simple(
+                    [
+                        (CODIGO_VENTAS, neto, Decimal("0"), "Ventas"),
+                        (CODIGO_IVA_DEBITO, iva, Decimal("0"), "IVA debito"),
+                        (CODIGO_DEUDORES, Decimal("0"), total, "Deudores"),
+                    ]
+                ),
+            ),
+            user_id,
+            commit=False,
+        )
 
     def post_comprobante_compra(
         self, comprobante: Any, user_id: str | None = None

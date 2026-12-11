@@ -72,7 +72,7 @@ class InventarioService:
         allow_negative: bool = False,
         commit: bool = True,
     ) -> StockMovement:
-        product = self._maestros.get_product(producto_id)
+        product = self._maestros.get_product(producto_id, for_update=True)
         if product is None:
             raise not_found("Producto no encontrado", "PRODUCT_NOT_FOUND")
 
