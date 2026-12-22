@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.exceptions import AppError
 from app.core.logging import get_logger
 from app.core.rbac import permissions_for_role, permissions_from_claims
 from app.core.settings import Settings, get_settings
@@ -56,20 +57,40 @@ def _init_firebase_if_needed(settings: Settings) -> None:
             )
             firebase_admin.initialize_app()
         else:
-            value = settings.firebase_credentials_json
-            try:
-                cred_dict = json.loads(value)
-                cred = credentials.Certificate(cred_dict)
-            except json.JSONDecodeError:
-                cred = credentials.Certificate(value)
+            cred = _credential_from_setting(settings.firebase_credentials_json, credentials)
             firebase_admin.initialize_app(cred)
 
         _firebase_initialized = True
         logger.info("firebase_admin inicializado")
 
 
+def _credential_from_setting(value: str, credentials: Any) -> Any:
+    """Arma la credencial desde JSON inline, JSON doblemente codificado o una ruta."""
+
+    text = value.strip().lstrip("\ufeff")
+    if not text:
+        raise ValueError("FIREBASE_CREDENTIALS_JSON vacio")
+    if text[0] in '{["':
+        parsed: object = json.loads(text)
+        if isinstance(parsed, str):
+            parsed = json.loads(parsed)
+        if not isinstance(parsed, dict):
+            raise ValueError("FIREBASE_CREDENTIALS_JSON debe ser un objeto")
+        return credentials.Certificate(parsed)
+    return credentials.Certificate(text)
+
+
 def _verify_token(token: str, settings: Settings) -> CurrentUser:
-    _init_firebase_if_needed(settings)
+    try:
+        _init_firebase_if_needed(settings)
+    except Exception as exc:
+        # El mensaje de la excepcion puede incluir la credencial: no se registra.
+        logger.error("No se pudo inicializar Firebase Auth: %s", type(exc).__name__)
+        raise AppError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "No se pudo validar la sesion",
+            "FIREBASE_AUTH_UNAVAILABLE",
+        ) from exc
 
     from firebase_admin import auth as fb_auth
 

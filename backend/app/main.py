@@ -80,6 +80,22 @@ def create_app() -> FastAPI:
             content={"detail": exc.message, "code": exc.code},
         )
 
+    @app.exception_handler(Exception)
+    async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        # Starlette arma el 500 fuera de CORSMiddleware. Sin estos headers el
+        # navegador muestra "Failed to fetch" y oculta el error.
+        get_logger(__name__).error("Error no controlado: %s", type(exc).__name__)
+        response = JSONResponse(
+            status_code=500,
+            content={"detail": "Error interno", "code": "INTERNAL_ERROR"},
+        )
+        origin = request.headers.get("origin")
+        if origin and origin in settings.cors_origins:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Vary"] = "Origin"
+        return response
+
     app.include_router(health_router, prefix=settings.api_v1_prefix)
     app.include_router(maestros_router, prefix=settings.api_v1_prefix)
     app.include_router(maestros_comercial_router, prefix=settings.api_v1_prefix)
