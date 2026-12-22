@@ -14,5 +14,4 @@ htmlcov
 .env
 .env.*
 !.env.example
-README.md
 node_modules
